@@ -116,7 +116,7 @@ export function PredictiveSearch({
                       </p>
                       <p className="text-[11px] text-muted">{product.brand}</p>
                     </div>
-                    <Price amount={product.price} className="text-[13px] font-bold" />
+                    <Price amount={product.price} className="text-[13px] font-bold text-price" />
                   </Link>
                 </li>
               ))}
