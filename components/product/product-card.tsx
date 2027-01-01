@@ -9,7 +9,8 @@ import { useBagCart } from "@/hooks/useBagCart"
 import { useQuickView } from "@/lib/store"
 import type { Product } from "@/types/ecommerce"
 import { Price } from "@/components/price"
-import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
+import { colorSwatchStyle } from "@/lib/color-swatch"
+import { availableProductColors, cn, isPlaceholderColorName } from "@/lib/utils"
 
 const AUTO_MS = 1600
 const MANUAL_PAUSE_MS = 3000
@@ -47,7 +48,7 @@ export function ProductCard({
 }) {
   const isRail = variant === "rail"
   const isListing = variant === "listing"
-  const displayColors = visibleProductColors(product.colors)
+  const displayColors = availableProductColors(product.colors, product.variants, product.inStock)
   const [activeColor, setActiveColor] = useState(displayColors[0]?.name || "")
   const slides = useMemo(() => {
     const g = cardGallery(product, activeColor)
@@ -361,7 +362,7 @@ export function ProductCard({
                 "h-6 w-6 rounded-full border-2 border-white transition-all hover:scale-110",
                 activeColor === c.name ? "ring-2 ring-brand ring-offset-1" : "opacity-80"
               )}
-              style={{ backgroundColor: c.hex }}
+              style={colorSwatchStyle(c.name, c.hex)}
             />
           ))}
           {displayColors.length > 5 && (

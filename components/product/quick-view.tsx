@@ -9,14 +9,15 @@ import { useQuickView } from "@/lib/store"
 import { useBagCart } from "@/hooks/useBagCart"
 import { useShopWishlist } from "@/hooks/useShopWishlist"
 import { Price } from "@/components/price"
-import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
+import { colorSwatchStyle } from "@/lib/color-swatch"
+import { availableProductColors, cn, isPlaceholderColorName } from "@/lib/utils"
 
 export function QuickView() {
   const { product, close } = useQuickView()
   const { addProduct } = useBagCart()
   const wishlist = useShopWishlist()
   const displayColors = useMemo(
-    () => (product ? visibleProductColors(product.colors) : []),
+    () => (product ? availableProductColors(product.colors, product.variants, product.inStock) : []),
     [product],
   )
   const [color, setColor] = useState("")
@@ -147,7 +148,7 @@ export function QuickView() {
                           "h-7 w-7 rounded-full border-2 border-white transition",
                           color === c.name ? "ring-2 ring-brand ring-offset-1" : "opacity-80",
                         )}
-                        style={{ backgroundColor: c.hex }}
+                        style={colorSwatchStyle(c.name, c.hex)}
                       />
                     ))}
                   </div>

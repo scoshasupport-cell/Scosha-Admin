@@ -15,6 +15,7 @@ import type { Product } from "@/types/ecommerce"
 import { type FilterState } from "@/lib/filters"
 import { SHOP_PRODUCT_FETCH_LIMIT } from "@/lib/commerce"
 import { productMatchesSubFilter } from "@/lib/product-types"
+import { availableProductColors } from "@/lib/utils"
 
 export type ProductQuery = {
   page?: number
@@ -189,7 +190,9 @@ export function useShopProducts(filters: FilterState) {
       }
       if (filters.colors.length > 1) {
         products = products.filter((p) =>
-          filters.colors.some((c) => p.colors?.some((pc) => pc.name === c)),
+          filters.colors.some((c) =>
+            availableProductColors(p.colors, p.variants, p.inStock).some((pc) => pc.name === c),
+          ),
         )
       }
       if (filters.discounted) {

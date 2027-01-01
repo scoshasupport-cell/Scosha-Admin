@@ -12,7 +12,8 @@ import { useProducts } from "@/hooks/useCatalog"
 import { ProductCard } from "@/components/product/product-card"
 import { ProductCardSkeleton } from "@/components/ui/skeleton"
 import { getChartForProduct, SIZE_GUIDE_TIP, SIZE_MEASURE_TIPS } from "@/lib/size-guide"
-import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
+import { colorSwatchStyle } from "@/lib/color-swatch"
+import { availableProductColors, cn, isPlaceholderColorName } from "@/lib/utils"
 import { SCOSHA_CONTACT } from "@/lib/contact"
 import { productDepartmentDisplay } from "@/lib/product-types"
 
@@ -26,8 +27,9 @@ function WhatsAppIcon({ size = 14 }: { size?: number }) {
 
 export function ProductDetailView({ product }: { product: Product }) {
   const department = useMemo(() => productDepartmentDisplay(product), [product])
+  const displayColors = availableProductColors(product.colors, product.variants, product.inStock)
   const [selectedColor, setSelectedColor] = useState<ProductColor | undefined>(
-    product.colors?.[0]
+    displayColors[0] ?? product.colors?.[0]
   )
   const [selectedSize, setSelectedSize] = useState<string>(() => {
     const sizes = product.sizes?.length ? product.sizes : ["M"]
@@ -114,7 +116,6 @@ export function ProductDetailView({ product }: { product: Product }) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
-  const displayColors = visibleProductColors(product.colors)
   const cartColor =
     selectedColor?.name && !isPlaceholderColorName(selectedColor.name)
       ? selectedColor.name
@@ -283,7 +284,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                         ? "ring-2 ring-[var(--color-sale)] ring-offset-2"
                         : "opacity-80"
                     )}
-                    style={{ backgroundColor: c.hex }}
+                    style={colorSwatchStyle(c.name, c.hex)}
                   />
                 ))}
               </div>

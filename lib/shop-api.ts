@@ -1,6 +1,7 @@
 import type { Product, ProductColor, ProductVariant, CartLine } from "@/types/ecommerce"
 import { filterNonAmazonImages, productImageSrc, productImages } from "@/lib/images"
-import { isPlaceholderColorName } from "@/lib/utils"
+import { resolveColorHex } from "@/lib/color-swatch"
+import { availableProductColors } from "@/lib/utils"
 import { enrichProductTyping } from "@/lib/product-types"
 import { cleanProductTitle } from "@/lib/product-display"
 
@@ -283,7 +284,7 @@ function variantColorName(v: ApiVariant): string {
 }
 
 function variantColorHex(v: ApiVariant): string {
-  return v.color?.hex || v.colorHex || "#111111"
+  return resolveColorHex(variantColorName(v), v.color?.hex || v.colorHex)
 }
 
 function parseSpecSizes(product: ApiProduct): string[] {
@@ -352,7 +353,7 @@ export function mapApiProduct(product: ApiProduct): Product {
     const fallback = images.map(productImageSrc).filter(Boolean)
     colorMap.set("Default", {
       name: "Default",
-      hex: "#111111",
+      hex: resolveColorHex("Default"),
       image: fallback[0] || "",
       image2: fallback[1] || fallback[0] || "",
       images: fallback,
@@ -540,8 +541,7 @@ export function catalogFacets(products: Product[]) {
   const sizes = sortSizes([...new Set(products.flatMap((p) => p.sizes || []))])
   const colors = [...new Map(
     products
-      .flatMap((p) => p.colors || [])
-      .filter((c) => !isPlaceholderColorName(c.name))
+      .flatMap((p) => availableProductColors(p.colors, p.variants, p.inStock))
       .map((c) => [c.name, c]),
   ).values()]
   const subCategories = [...new Set(products.map((p) => p.subCategory).filter(Boolean))].sort()

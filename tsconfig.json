@@ -39,6 +39,7 @@
     "node_modules",
     "admin",
     "backend",
-    "scripts"
+    "scripts",
+    "**/*.test.ts"
   ]
 }

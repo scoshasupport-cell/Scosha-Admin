@@ -6,6 +6,7 @@ import Link from "next/link"
 import { type FilterState, buildQuery } from "@/lib/filters"
 import { useCurrency } from "@/lib/use-currency"
 import { useBrands, useCategories } from "@/hooks/useCatalog"
+import { colorSwatchStyle } from "@/lib/color-swatch"
 import { catalogFacets } from "@/lib/shop-api"
 import { CLOTHES_SHOP_BY, isSubActive } from "@/lib/category-routes"
 import {
@@ -80,9 +81,7 @@ export function FilterPanel({ filters, products = [], onFilterChange }: FilterPa
       : facets.brands.map((name) => ({ slug: name.toLowerCase().replace(/\s+/g, "-"), name }))
 
   const sizeOptions = facets.sizes.length ? facets.sizes : ["XS", "S", "M", "L", "XL", "XXL"]
-  const colorOptions = facets.colors.length
-    ? facets.colors
-    : [{ name: "Black", hex: "#222222" }, { name: "Navy", hex: "#28344E" }]
+  const colorOptions = facets.colors
 
   return (
     <div className="flex flex-col divide-y divide-border-subtle text-primary-text">
@@ -308,7 +307,7 @@ export function FilterPanel({ filters, products = [], onFilterChange }: FilterPa
                 >
                   <span
                     className="h-3.5 w-3.5 rounded-full border border-black/10 shrink-0 shadow-2xs"
-                    style={{ backgroundColor: c.hex }}
+                    style={colorSwatchStyle(c.name, c.hex)}
                   />
                   <span className="truncate">{c.name}</span>
                 </button>
