@@ -16,7 +16,7 @@ export function ShopClient({ filters }: { filters: FilterState }) {
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-4 w-64 max-w-full" />
         </div>
-        <ProductGridSkeleton count={8} />
+        <ProductGridSkeleton count={8} mediaClassName="aspect-[5/6]" />
       </main>
     )
   }
