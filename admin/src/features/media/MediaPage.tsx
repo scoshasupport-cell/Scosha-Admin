@@ -27,11 +27,9 @@ export function MediaPage() {
 
   const upload = useMutation({
     mutationFn: async (files: File[]) => {
-      for (const file of files) {
-        const form = new FormData();
-        form.append('file', file);
-        await api.post('/admin/media/upload', form);
-      }
+      const form = new FormData();
+      files.forEach((file) => form.append('files', file));
+      await api.post('/admin/media/upload', form);
     },
     onSuccess: () => {
       toast.success('Upload complete');

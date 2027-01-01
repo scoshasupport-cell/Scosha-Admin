@@ -26,6 +26,12 @@ const verifyEmail = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, { user: result.user }, 'Email verified successfully');
 });
 
+const verifyPhone = asyncHandler(async (req, res) => {
+  const result = await authService.verifyPhone(req.body);
+  setCustomerAuthCookies(res, result.accessToken, result.refreshToken);
+  return ApiResponse.success(res, { user: result.user }, 'Phone verified successfully');
+});
+
 const resendOtp = asyncHandler(async (req, res) => {
   const data = await authService.resendOtp(req.body);
   return ApiResponse.success(res, data, data.message);
@@ -81,6 +87,7 @@ const me = asyncHandler(async (req, res) => {
 module.exports = {
   register,
   verifyEmail,
+  verifyPhone,
   resendOtp,
   login,
   google,

@@ -175,7 +175,11 @@ const requireEmailVerified = asyncHandler(async (req, _res, next) => {
     return next(ApiError.unauthorized('User not found'));
   }
 
-  if (!user.isEmailVerified && !(user.phone && !user.email)) {
+  const phoneOnly = Boolean(user.phone && !user.email);
+  if (phoneOnly && !user.isPhoneVerified) {
+    return next(ApiError.forbidden('Phone verification required', null, 'PHONE_NOT_VERIFIED'));
+  }
+  if (!phoneOnly && !user.isEmailVerified) {
     return next(ApiError.forbidden('Email verification required', null, 'EMAIL_NOT_VERIFIED'));
   }
 

@@ -123,8 +123,13 @@ export function DashboardPage() {
     <div>
       <PageHeader title="Dashboard" description="Store overview and recent activity" />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Revenue" value={formatCurrency(revenue)} icon={DollarSign} loading={statsQ.isLoading} />
-        <StatCard title="Orders" value={String(orders)} icon={ShoppingCart} loading={statsQ.isLoading} />
+        <StatCard
+          title="Confirmed revenue"
+          value={formatCurrency(revenue)}
+          icon={DollarSign}
+          loading={statsQ.isLoading}
+        />
+        <StatCard title="Orders (all)" value={String(orders)} icon={ShoppingCart} loading={statsQ.isLoading} />
         <StatCard title="Customers" value={String(customers)} icon={Users} loading={statsQ.isLoading} />
         <StatCard title="Products" value={String(products)} icon={Package} loading={statsQ.isLoading} />
       </div>
@@ -132,7 +137,7 @@ export function DashboardPage() {
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Revenue (30 days)</CardTitle>
+            <CardTitle>Confirmed revenue (30 days)</CardTitle>
           </CardHeader>
           <CardContent className="h-64">
             {revenueQ.isLoading ? (

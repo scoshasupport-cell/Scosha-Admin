@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useProduct } from "@/hooks/useCatalog"
 import { ProductDetailView } from "@/components/product/product-detail-view"
 import { ProductDetailSkeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
+import { trackViewContent } from "@/lib/meta-pixel"
 import type { Product } from "@/types/ecommerce"
 
 export function ProductDetailClient({
@@ -20,6 +21,7 @@ export function ProductDetailClient({
   const pathname = usePathname()
   const { data, isLoading, isError, error } = useProduct(handle)
   const product = data?.product || fallback
+  const viewedRef = useRef<string | null>(null)
 
   // Canonicalize legacy ama/pup URLs → sco handle (Scosha-only).
   // Only while this PDP is still the active route — never steal /checkout etc.
@@ -34,6 +36,19 @@ export function ProductDetailClient({
       router.replace(`/product/${product.handle}`)
     }
   }, [pathname, product?.handle, handle, router])
+
+  useEffect(() => {
+    if (!product?.id) return
+    if (viewedRef.current === product.id) return
+    viewedRef.current = product.id
+    const variant = product.variants?.find((v) => v.inStock) || product.variants?.[0]
+    trackViewContent({
+      productId: product.id,
+      contentName: product.title,
+      value: variant?.price ?? product.price,
+      currency: product.currency || "USD",
+    })
+  }, [product])
 
   if (isLoading && !product) {
     return (

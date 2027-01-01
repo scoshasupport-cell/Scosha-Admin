@@ -150,6 +150,7 @@ function matchesTags(productTags, required) {
 function buildVariantRelationFilter(query) {
   const variantWhere = { status: 'active' };
   let needsVariantFilter = false;
+  let inStockMode = null;
 
   if (query.color) {
     needsVariantFilter = true;
@@ -160,14 +161,27 @@ function buildVariantRelationFilter(query) {
     variantWhere.size = { equals: String(query.size) };
   }
   if (query.availability === 'in_stock' || query.inStock === 'true') {
-    needsVariantFilter = true;
-    variantWhere.stock = { gt: 0 };
+    inStockMode = 'in';
   } else if (query.availability === 'out_of_stock' || query.inStock === 'false') {
+    inStockMode = 'out';
     needsVariantFilter = true;
     variantWhere.stock = { lte: 0 };
   }
 
-  return needsVariantFilter ? variantWhere : null;
+  if (inStockMode === 'in') {
+    // Match storefront mapApiProduct: no variants + active ≈ in stock.
+    return {
+      kind: 'and',
+      where: {
+        OR: [
+          { variants: { some: { status: 'active', stock: { gt: 0 } } } },
+          { variants: { none: {} } },
+        ],
+      },
+    };
+  }
+
+  return needsVariantFilter ? { kind: 'variantsSome', where: variantWhere } : null;
 }
 
 async function list(query = {}, { publicOnly = false, isVip = false } = {}) {
@@ -185,9 +199,11 @@ async function list(query = {}, { publicOnly = false, isVip = false } = {}) {
       .forEach((t) => tagList.push(t));
   }
 
-  const variantWhere = buildVariantRelationFilter(query);
-  if (variantWhere) {
-    filter.variants = { some: variantWhere };
+  const variantFilter = buildVariantRelationFilter(query);
+  if (variantFilter?.kind === 'variantsSome') {
+    filter.variants = { some: variantFilter.where };
+  } else if (variantFilter?.kind === 'and') {
+    filter.AND = [...(filter.AND || []), variantFilter.where];
   }
 
   // JSON tags cannot be indexed efficiently in MySQL — scan a capped set only when needed
@@ -318,18 +334,49 @@ async function create(payload) {
   const slug = await ensureUniqueSlug(payload.slug || payload.name);
   const data = flattenSeo(payload);
   const product = await productRepository.create({
-    ...data,
+    name: data.name,
+    slug,
+    description: data.description,
+    details: data.details,
+    specs: data.specs,
     brandId,
     categoryId,
     subCategoryId,
-    slug,
+    collectionIds: data.collectionIds,
     basePrice: toNumber(payload.basePrice),
     comparePrice: payload.comparePrice != null ? toNumber(payload.comparePrice) : null,
+    images: Array.isArray(data.images) ? data.images : [],
+    tags: Array.isArray(data.tags) ? data.tags : [],
+    status: data.status,
+    featured: data.featured,
+    trending: data.trending,
+    newArrival: data.newArrival,
+    bestSeller: data.bestSeller,
+    vipEarlyAccess: data.vipEarlyAccess,
+    relatedProductIds: data.relatedProductIds,
+    seoTitle: data.seoTitle,
+    seoDescription: data.seoDescription,
+    seoKeywords: data.seoKeywords,
     weight: payload.weight != null ? toNumber(payload.weight) : 0,
+    badge: data.badge,
   });
   const full = await getById(product.id, { includeInactive: true });
   if (full.vipEarlyAccess && full.status === 'active') {
     setImmediate(() => notifyVipEarlyAccessProduct(full));
+  }
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(product.id, 'product_created');
+    const metaCatalogApi = require('./meta/metaCatalogApi.service');
+    metaCatalogApi.scheduleSyncProduct(product.id, 'product_created');
+  } catch {
+    /* non-blocking */
+  }
+  try {
+    const { scheduleOrganicPost } = require('./meta/metaOrganicPublish.service');
+    scheduleOrganicPost(product.id, 'product_created');
+  } catch {
+    /* non-blocking */
   }
   return full;
 }
@@ -374,6 +421,24 @@ async function update(id, payload) {
   if (becameVipDrop) {
     setImmediate(() => notifyVipEarlyAccessProduct(full));
   }
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(id, 'product_updated');
+    const metaCatalogApi = require('./meta/metaCatalogApi.service');
+    metaCatalogApi.scheduleSyncProduct(id, 'product_updated');
+  } catch {
+    /* non-blocking */
+  }
+  try {
+    const { scheduleOrganicPost } = require('./meta/metaOrganicPublish.service');
+    // Organic: only enqueue when newly active / never posted (see enqueueOrganicPost).
+    const becameActive = full.status === 'active' && existing.status !== 'active';
+    scheduleOrganicPost(id, becameActive ? 'product_activated' : 'product_updated', {
+      force: becameActive,
+    });
+  } catch {
+    /* non-blocking */
+  }
   return full;
 }
 
@@ -395,6 +460,24 @@ async function updateFlags(id, flags = {}) {
     (!product.vipEarlyAccess || product.status !== 'active' || data.vipEarlyAccess === true);
   if (becameVipDrop && (updated.vipEarlyAccess || data.vipEarlyAccess)) {
     setImmediate(() => notifyVipEarlyAccessProduct({ ...product, ...updated }));
+  }
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    const reason = data.status != null ? `product_status_${data.status}` : 'product_flags_updated';
+    scheduleMarkPending(id, reason);
+    const metaCatalogApi = require('./meta/metaCatalogApi.service');
+    metaCatalogApi.scheduleSyncProduct(id, reason);
+  } catch {
+    /* non-blocking */
+  }
+  try {
+    const { scheduleOrganicPost } = require('./meta/metaOrganicPublish.service');
+    const nextStatus = updated.status ?? product.status;
+    const becameActive = data.status != null && nextStatus === 'active' && product.status !== 'active';
+    const reason = data.status != null ? `product_status_${data.status}` : 'product_flags_updated';
+    scheduleOrganicPost(id, reason, { force: becameActive });
+  } catch {
+    /* non-blocking */
   }
   return updated;
 }
@@ -420,7 +503,20 @@ async function updateSeo(id, seo) {
 async function remove(id) {
   const product = await productRepository.findById(id, { populate: false });
   if (!product) throw ApiError.notFound('Product not found');
-  return productRepository.updateById(id, { status: 'archived' });
+  const archived = await productRepository.updateById(id, { status: 'archived' });
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(id, 'product_archived');
+    const metaCatalogApi = require('./meta/metaCatalogApi.service');
+    if (metaCatalogApi.isConfigured()) {
+      setImmediate(() => {
+        metaCatalogApi.deleteProductFromCatalog(id).catch(() => {});
+      });
+    }
+  } catch {
+    /* non-blocking */
+  }
+  return archived;
 }
 
 module.exports = {

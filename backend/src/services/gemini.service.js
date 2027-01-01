@@ -192,7 +192,13 @@ async function generateContent({
         const aborted = err?.name === 'AbortError';
         attempts.push({ model, attempt, status: aborted ? 'timeout' : 'network', ms: Date.now() - started });
         lastError = aborted ? new ApiError(504, 'Gemini request timed out') : err;
-        if (attempt === 0) await sleep(400);
+        // Timeouts: skip immediately to the next model (retrying the same model wastes ~25s).
+        if (aborted) {
+          markUnhealthy(model, 504);
+          moveToNextModel = true;
+        } else if (attempt === 0) {
+          await sleep(400);
+        }
       } finally {
         clearTimeout(timer);
       }

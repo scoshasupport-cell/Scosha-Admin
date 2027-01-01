@@ -289,6 +289,9 @@ export function AIShoppingAssistant() {
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
     setCameraOn(false)
   }, [])
 
@@ -339,20 +342,65 @@ export function AIShoppingAssistant() {
   async function startCamera() {
     setError(null)
     try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError("Camera is not supported in this browser. Please upload a photo instead.")
+        return
+      }
+      // Stop any previous tracks before requesting a new stream.
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: mode === "face" ? "user" : "environment" },
+        video: {
+          facingMode: mode === "face" ? "user" : { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
         audio: false,
       })
       streamRef.current = stream
+      // Video element only mounts after cameraOn=true — attach in the effect below.
       setCameraOn(true)
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        await videoRef.current.play()
-      }
     } catch {
       setError("Camera permission denied. You can upload a photo instead.")
+      setCameraOn(false)
     }
   }
+
+  // Attach the live stream once the <video> is in the DOM (avoids black preview).
+  useEffect(() => {
+    if (!cameraOn) return
+    const video = videoRef.current
+    const stream = streamRef.current
+    if (!video || !stream) return
+
+    video.srcObject = stream
+    video.muted = true
+    video.setAttribute("playsinline", "true")
+
+    let cancelled = false
+    const play = async () => {
+      try {
+        await video.play()
+      } catch {
+        if (!cancelled) {
+          // Autoplay can fail briefly; a second attempt after metadata often works.
+          const onReady = () => {
+            void video.play().catch(() => {})
+          }
+          video.addEventListener("loadedmetadata", onReady, { once: true })
+        }
+      }
+    }
+    void play()
+
+    return () => {
+      cancelled = true
+      if (video.srcObject === stream) {
+        video.srcObject = null
+      }
+    }
+  }, [cameraOn])
 
   function afterPhotoReady(f: File, activeMode: Mode = mode) {
     setFile(f)
@@ -373,12 +421,17 @@ export function AIShoppingAssistant() {
   function captureFrame() {
     const video = videoRef.current
     if (!video) return
+    const srcW = video.videoWidth || 720
+    const srcH = video.videoHeight || 960
+    // Upscale small camera frames so Perfect Corp / vision APIs accept them.
+    const minSide = 720
+    const scale = Math.max(1, minSide / Math.min(srcW, srcH))
     const canvas = document.createElement("canvas")
-    canvas.width = video.videoWidth || 720
-    canvas.height = video.videoHeight || 960
+    canvas.width = Math.round(srcW * scale)
+    canvas.height = Math.round(srcH * scale)
     const ctx = canvas.getContext("2d")
     if (!ctx) return
-    ctx.drawImage(video, 0, 0)
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
     canvas.toBlob(
       (blob) => {
         if (!blob) return
@@ -470,15 +523,30 @@ export function AIShoppingAssistant() {
         )
       }
 
-      const res = await fetch(`${API_BASE_URL}/ai-assistant/analyze`, {
-        method: "POST",
-        credentials: "include",
-        headers: authHeaders(),
-        body: form,
-      })
+      const controller = new AbortController()
+      const timeout = window.setTimeout(() => controller.abort(), 90_000)
+      let res: Response
+      try {
+        res = await fetch(`${API_BASE_URL}/ai-assistant/analyze`, {
+          method: "POST",
+          credentials: "include",
+          headers: authHeaders(),
+          body: form,
+          signal: controller.signal,
+        })
+      } finally {
+        window.clearTimeout(timeout)
+      }
       const json = await res.json().catch(() => null)
       if (!res.ok) {
-        throw new ApiError(json?.message || "Analysis failed", res.status, json)
+        const msg =
+          json?.message ||
+          (res.status === 504 || res.status === 502
+            ? "Analysis timed out. Please try again in a moment."
+            : res.status === 429
+              ? "Too many scans — wait a minute and try again."
+              : "Analysis failed. Please try again or upload a clearer photo.")
+        throw new ApiError(msg, res.status, json)
       }
       const data = (json?.data || json) as AnalyzeResult
       setResult(data)
@@ -504,6 +572,7 @@ export function AIShoppingAssistant() {
         return
       }
 
+      // no_matches and ok both show the results panel (with face notes / empty catalog message).
       const recs = (data.recommendations || []).slice(0, 5)
       const nextSelected: Record<string, boolean> = {}
       const nextSizes: Record<string, string> = {}
@@ -515,7 +584,14 @@ export function AIShoppingAssistant() {
       setSizeMap(nextSizes)
       setStep("results")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not analyze photo")
+      const aborted = err instanceof Error && err.name === "AbortError"
+      setError(
+        aborted
+          ? "Analysis took too long. Please try again — a clearer, brighter photo works best."
+          : err instanceof Error
+            ? err.message
+            : "Could not analyze photo",
+      )
       setStep("capture")
     }
   }
@@ -664,40 +740,40 @@ export function AIShoppingAssistant() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 40, opacity: 0 }}
           transition={{ type: "spring", damping: 26, stiffness: 320 }}
-          className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[88vh] sm:rounded-3xl"
+          className="flex max-h-[92vh] w-full min-w-0 max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[88vh] sm:rounded-3xl"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3.5 sm:px-5">
-            <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border-subtle px-4 py-3.5 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2.5">
               {step !== "pick" && mode !== "home" && (
                 <button
                   type="button"
                   onClick={goBack}
-                  className="rounded-full p-1.5 text-subtext hover:bg-surface"
+                  className="shrink-0 rounded-full p-1.5 text-subtext hover:bg-surface"
                   aria-label="Back"
                 >
                   <ArrowLeft size={18} />
                 </button>
               )}
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-black text-[11px] font-black tracking-wide text-white shadow-sm">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black text-[11px] font-black tracking-wide text-white shadow-sm">
                 AI
               </div>
-              <div>
-                <p className="text-sm font-bold text-primary-text">Shopping Assistant</p>
-                <p className="text-[11px] text-muted">Scosha · live catalog · private</p>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-primary-text">Shopping Assistant</p>
+                <p className="truncate text-[11px] text-muted">Scosha · live catalog · private</p>
               </div>
             </div>
             <button
               type="button"
               onClick={close}
-              className="rounded-full p-2 text-subtext hover:bg-surface"
+              className="shrink-0 rounded-full p-2 text-subtext hover:bg-surface"
               aria-label="Close"
             >
               <X size={18} />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+          <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-5">
             {step === "pick" && (
               <div className="space-y-3">
                 <p className="text-sm text-subtext">
@@ -827,7 +903,14 @@ export function AIShoppingAssistant() {
                   </div>
                 ) : cameraOn ? (
                   <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-black">
-                    <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="h-full w-full object-cover"
+                      style={mode === "face" ? { transform: "scaleX(-1)" } : undefined}
+                    />
                   </div>
                 ) : (
                   <div className="flex aspect-[3/4] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border-subtle bg-surface text-center">
@@ -837,9 +920,9 @@ export function AIShoppingAssistant() {
                 )}
 
                 {error && (
-                  <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">
+                  <div className="flex min-w-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">
                     <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <span>{error}</span>
+                    <span className="min-w-0 break-words">{error}</span>
                   </div>
                 )}
 
@@ -973,9 +1056,9 @@ export function AIShoppingAssistant() {
                 </div>
 
                 {error && (
-                  <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">
+                  <div className="flex min-w-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">
                     <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <span>{error}</span>
+                    <span className="min-w-0 break-words">{error}</span>
                   </div>
                 )}
 
@@ -1192,16 +1275,16 @@ export function AIShoppingAssistant() {
             )}
 
             {step === "results" && (
-              <div className="space-y-4">
-                <div>
+              <div className="min-w-0 space-y-4">
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-primary-text">
                     {recommendations.length
                       ? `${recommendations.length} relevant match${recommendations.length === 1 ? "" : "es"}`
                       : "No relevant matches right now"}
                   </p>
-                  <p className="text-[12px] text-muted">{result?.message}</p>
+                  <p className="break-words text-[12px] text-muted">{result?.message}</p>
                   {result?.catalogNote ? (
-                    <p className="mt-1 text-[11px] text-amber-800">{result.catalogNote}</p>
+                    <p className="mt-1 break-words text-[11px] text-amber-800">{result.catalogNote}</p>
                   ) : null}
                   {result?.gender ? (
                     <p className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-primary-text">
@@ -1408,11 +1491,11 @@ export function AIShoppingAssistant() {
                       return (
                         <li
                           key={rec.id}
-                          className={`rounded-2xl border p-3 ${
+                          className={`min-w-0 overflow-hidden rounded-2xl border p-3 ${
                             selected[rec.id] ? "border-black/40 bg-surface" : "border-border-subtle"
                           }`}
                         >
-                          <div className="flex gap-3">
+                          <div className="flex min-w-0 gap-3">
                             <button
                               type="button"
                               onClick={() =>
@@ -1436,13 +1519,13 @@ export function AIShoppingAssistant() {
                                 <Image src={rec.image} alt={rec.title} fill className="object-cover" unoptimized />
                               ) : null}
                             </Link>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-muted">
                                   {rec.brand}
                                 </p>
                                 {rec.slot ? (
-                                  <span className="rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted">
+                                  <span className="shrink-0 rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted">
                                     {rec.slot}
                                   </span>
                                 ) : null}
@@ -1450,16 +1533,17 @@ export function AIShoppingAssistant() {
                               <Link
                                 href={`/product/${rec.handle}`}
                                 onClick={close}
-                                className="truncate text-sm font-bold text-primary-text hover:underline"
+                                className="block truncate text-sm font-bold text-primary-text hover:underline"
+                                title={rec.title}
                               >
                                 {rec.title}
                               </Link>
                               <Price amount={rec.price} className="mt-0.5 text-sm font-semibold" />
                               {rec.reason ? (
-                                <p className="mt-0.5 text-[11px] text-muted">{rec.reason}</p>
+                                <p className="mt-0.5 break-words text-[11px] text-muted">{rec.reason}</p>
                               ) : null}
                               {rec.sizeNote ? (
-                                <p className="mt-0.5 text-[11px] font-semibold text-amber-800">{rec.sizeNote}</p>
+                                <p className="mt-0.5 break-words text-[11px] font-semibold text-amber-800">{rec.sizeNote}</p>
                               ) : null}
                               {sizes.length > 0 && (
                                 <div className="mt-2 flex flex-wrap gap-1.5">

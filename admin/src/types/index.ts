@@ -45,6 +45,7 @@ export interface Permission {
 
 export interface Product {
   _id: string;
+  id?: string | number;
   name: string;
   slug?: string;
   description?: string;

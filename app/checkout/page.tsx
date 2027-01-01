@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
@@ -10,6 +10,7 @@ import { useBagCart } from "@/hooks/useBagCart"
 import type { ApiAddress, ApiOrder } from "@/lib/shop-api"
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from "@/lib/commerce"
 import { Skeleton } from "@/components/ui/skeleton"
+import { trackInitiateCheckout } from "@/lib/meta-pixel"
 
 type Step = "address" | "delivery" | "review"
 
@@ -50,11 +51,24 @@ export default function CheckoutPage() {
         : SHIPPING_FEE
   const total = Math.max(0, subtotal + shipping - effectiveDiscount)
 
+  const checkoutTracked = useRef(false)
+
   useEffect(() => {
     if (!loading && !isAuthenticated) {
       router.replace(`/account?redirect=${encodeURIComponent("/checkout")}`)
     }
   }, [loading, isAuthenticated, router])
+
+  useEffect(() => {
+    if (!isAuthenticated || !lines.length || checkoutTracked.current) return
+    checkoutTracked.current = true
+    trackInitiateCheckout({
+      productIds: lines.map((l) => l.productId),
+      value: total,
+      currency: "USD",
+      numItems: lines.reduce((s, l) => s + l.quantity, 0),
+    })
+  }, [isAuthenticated, lines, total])
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -110,8 +124,10 @@ export default function CheckoutPage() {
     }
   }
 
-  // Match API: email accounts must verify; phone-only accounts can place COD without email.
+  // Match API: email accounts need email OTP; phone-only accounts need phone OTP.
   const needsEmailVerify = Boolean(user?.email) && !user?.isEmailVerified
+  const needsPhoneVerify =
+    Boolean(user?.phone && !user?.email) && !user?.isPhoneVerified
 
   async function placeOrder() {
     if (!addressId) {
@@ -122,6 +138,11 @@ export default function CheckoutPage() {
     if (needsEmailVerify) {
       toast.error("Verify your email before placing an order")
       router.push(`/verify-email?email=${encodeURIComponent(user?.email || "")}`)
+      return
+    }
+    if (needsPhoneVerify) {
+      toast.error("Verify your phone before placing an order")
+      router.push(`/verify-email?phone=${encodeURIComponent(user?.phone || "")}`)
       return
     }
     if (!lines.length) {
@@ -315,9 +336,17 @@ export default function CheckoutPage() {
                   </Link>
                 </p>
               )}
+              {needsPhoneVerify && (
+                <p className="text-sm text-[#DC2626]">
+                  Phone not verified.{" "}
+                  <Link className="underline" href={`/verify-email?phone=${encodeURIComponent(user?.phone || "")}`}>
+                    Verify now
+                  </Link>
+                </p>
+              )}
               <button
                 type="button"
-                disabled={busy || needsEmailVerify}
+                disabled={busy || needsEmailVerify || needsPhoneVerify}
                 onClick={() => void placeOrder()}
                 className="h-12 w-full rounded-xl text-xs font-bold uppercase tracking-wider text-white disabled:opacity-60"
                 style={{ background: "#7A1F2B" }}

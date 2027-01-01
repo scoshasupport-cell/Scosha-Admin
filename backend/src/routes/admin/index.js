@@ -55,6 +55,7 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/reports', reportRoutes);
 router.use('/customers', customerRoutes);
 router.use('/vip', vipRoutes);
+router.use('/meta', require('./meta.routes'));
 router.use('/audit-logs', auditLogRoutes);
 router.use('/activity-logs', activityLogRoutes);
 router.use('/notifications', notificationRoutes);

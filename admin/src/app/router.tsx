@@ -14,6 +14,11 @@ const ProductsPage = lazy(() =>
 const ProductFormPage = lazy(() =>
   import('@/features/products/ProductFormPage').then((m) => ({ default: m.ProductFormPage })),
 );
+const ProductBulkImportPage = lazy(() =>
+  import('@/features/products/ProductBulkImportPage').then((m) => ({
+    default: m.ProductBulkImportPage,
+  })),
+);
 const SizeChartsPage = lazy(() =>
   import('@/features/size-charts/SizeChartsPage').then((m) => ({ default: m.SizeChartsPage })),
 );
@@ -85,6 +90,11 @@ const ReportsPage = lazy(() =>
 );
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const MetaIntegrationPage = lazy(() =>
+  import('@/features/integrations/MetaIntegrationPage').then((m) => ({
+    default: m.MetaIntegrationPage,
+  })),
 );
 const RolesPage = lazy(() =>
   import('@/features/roles/RolesPage').then((m) => ({ default: m.RolesPage })),
@@ -163,6 +173,14 @@ export function AppRouter() {
           element={
             <Lazy>
               <ProductFormPage />
+            </Lazy>
+          }
+        />
+        <Route
+          path="products/import"
+          element={
+            <Lazy>
+              <ProductBulkImportPage />
             </Lazy>
           }
         />
@@ -387,6 +405,14 @@ export function AppRouter() {
           element={
             <Lazy>
               <SettingsPage />
+            </Lazy>
+          }
+        />
+        <Route
+          path="integrations/meta"
+          element={
+            <Lazy>
+              <MetaIntegrationPage />
             </Lazy>
           }
         />

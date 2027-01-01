@@ -6,7 +6,9 @@ const { authLimiter, otpLimiter } = require('../middlewares/rateLimiter');
 const {
   registerSchema,
   verifyEmailSchema,
+  verifyPhoneSchema,
   emailSchema,
+  resendOtpSchema,
   loginSchema,
   googleSchema,
   resetPasswordSchema,
@@ -17,7 +19,8 @@ const router = express.Router();
 
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/verify-email', otpLimiter, validate(verifyEmailSchema), authController.verifyEmail);
-router.post('/resend-otp', otpLimiter, validate(emailSchema), authController.resendOtp);
+router.post('/verify-phone', otpLimiter, validate(verifyPhoneSchema), authController.verifyPhone);
+router.post('/resend-otp', otpLimiter, validate(resendOtpSchema), authController.resendOtp);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
 router.post('/google', authLimiter, validate(googleSchema), authController.google);
 router.post('/refresh', authController.refresh);

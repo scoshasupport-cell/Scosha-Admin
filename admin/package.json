@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite --port 5174",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --port 5174"
+    "preview": "vite preview --port 5174",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
@@ -25,12 +27,14 @@
     "react-quill": "^2.0.0",
     "react-router-dom": "^7.1.1",
     "recharts": "^2.15.0",
+    "scosha": "file:..",
     "tailwind-merge": "^2.6.0",
     "tanstack_start_ts": "file:..",
     "zod": "^3.24.1",
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.1",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

@@ -30,9 +30,24 @@ const verifyEmailSchema = z.object({
   otp: z.string().length(6),
 });
 
+const verifyPhoneSchema = z.object({
+  phone: z.string().min(7).max(20),
+  otp: z.string().length(6),
+});
+
 const emailSchema = z.object({
   email: z.string().email(),
 });
+
+const resendOtpSchema = z
+  .object({
+    email: z.string().email().optional().nullable(),
+    phone: z.string().min(7).max(20).optional().nullable(),
+  })
+  .refine((data) => Boolean(data.email || data.phone), {
+    message: 'Email or phone is required',
+    path: ['email'],
+  });
 
 const loginSchema = z
   .object({

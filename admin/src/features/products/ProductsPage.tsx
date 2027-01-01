@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
-import { formatCurrency, formatDate, getErrorMessage } from '@/lib/utils';
+import { formatCurrency, formatDateTime, getErrorMessage, idOf } from '@/lib/utils';
 import type { ApiResponse, Product } from '@/types';
 import { PageHeader } from '@/components/PageHeader';
 import { DataTable } from '@/components/DataTable';
@@ -53,7 +53,7 @@ export function ProductsPage() {
   const remove = useMutation({
     mutationFn: async (id: string) => api.delete(`/admin/products/${id}`),
     onSuccess: () => {
-      toast.success('Product deleted');
+      toast.success('Product archived (hidden from shop)');
       setDeleteId(null);
       qc.invalidateQueries({ queryKey: ['products'] });
     },
@@ -88,21 +88,24 @@ export function ProductsPage() {
       },
       {
         header: 'Updated',
-        cell: ({ row }) => formatDate(row.original.updatedAt || row.original.createdAt),
+        cell: ({ row }) => formatDateTime(row.original.updatedAt || row.original.createdAt),
       },
       {
         header: '',
         id: 'actions',
-        cell: ({ row }) => (
-          <div className="flex justify-end gap-1">
-            <Button variant="ghost" size="sm" onClick={() => navigate(`/products/${row.original._id}`)}>
-              <Pencil className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setDeleteId(row.original._id)}>
-              <Trash2 className="h-4 w-4 text-red-500" />
-            </Button>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const pid = idOf(row.original);
+          return (
+            <div className="flex justify-end gap-1">
+              <Button variant="ghost" size="sm" disabled={!pid} onClick={() => navigate(`/products/${pid}`)}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="sm" disabled={!pid} onClick={() => setDeleteId(pid)}>
+                <Trash2 className="h-4 w-4 text-red-500" />
+              </Button>
+            </div>
+          );
+        },
       },
     ],
     [navigate]
@@ -117,11 +120,18 @@ export function ProductsPage() {
         title="Products"
         description="Manage catalog products and variants"
         actions={
-          <Link to="/products/new">
-            <Button>
-              <Plus className="h-4 w-4" /> Add product
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link to="/products/import">
+              <Button variant="outline">
+                <Upload className="h-4 w-4" /> Bulk import (ZIP)
+              </Button>
+            </Link>
+            <Link to="/products/new">
+              <Button>
+                <Plus className="h-4 w-4" /> Add product
+              </Button>
+            </Link>
+          </div>
         }
       />
       <Card>
@@ -156,9 +166,9 @@ export function ProductsPage() {
       </Card>
       <ConfirmDialog
         open={Boolean(deleteId)}
-        title="Delete product?"
-        description="This action cannot be undone."
-        confirmLabel="Delete"
+        title="Archive product?"
+        description="The product will be archived and hidden from the website. You can still find it by filtering status to Archived."
+        confirmLabel="Archive"
         danger
         loading={remove.isPending}
         onCancel={() => setDeleteId(null)}

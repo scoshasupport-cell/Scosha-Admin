@@ -60,6 +60,8 @@ model User {
   googleId            String?   @unique
   passwordHash        String
   isEmailVerified     Boolean   @default(false)
+  /// Set after SMS OTP (or grandfathered for prior COD customers). Required for phone-only COD.
+  isPhoneVerified     Boolean   @default(false)
   roleId              Int?
   refreshTokenHash    String?
   /// Bumped on logout, password change, and password reset. Access tokens carry this value.
@@ -258,6 +260,8 @@ model Product {
   badge             String?
   ratingAvg         Decimal  @default(0) @db.Decimal(3, 2)
   reviewCount       Int      @default(0)
+  /// Meta catalog sync metadata: { syncStatus, metaProductId, lastSyncedAt, lastSyncError }
+  meta              Json?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -568,9 +572,10 @@ model Review {
 
 model Media {
   id               Int      @id @default(autoincrement())
-  url              String
-  publicId         String?
-  folder           String?
+  /// Cloudinary delivery URLs routinely exceed 191 chars with folder + public_id
+  url              String   @db.Text
+  publicId         String?  @db.VarChar(512)
+  folder           String?  @db.VarChar(255)
   resourceType     String?
   width            Int?
   height           Int?
@@ -746,6 +751,37 @@ model Setting {
   updatedAt         DateTime @updatedAt
 
   @@map("settings")
+}
+
+/// Singleton row (id=1) tracking last Meta product-feed generation.
+model MetaFeedState {
+  id                   Int       @id @default(1)
+  lastGeneratedAt      DateTime?
+  lastItemCount        Int       @default(0)
+  lastEligibleProducts Int       @default(0)
+  lastError            String?   @db.Text
+  updatedAt            DateTime  @updatedAt
+
+  @@map("meta_feed_state")
+}
+
+/// Audit trail for Meta catalog feed / API sync attempts (never stores access tokens).
+model MetaSyncLog {
+  id         Int      @id @default(autoincrement())
+  productId  Int?
+  variantId  Int?
+  retailerId String?  @db.VarChar(255)
+  action     String   @db.VarChar(64)
+  status     String   @db.VarChar(32)
+  message    String?  @db.Text
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([productId])
+  @@index([action, createdAt])
+  @@map("meta_sync_logs")
 }
 
 model AuditLog {

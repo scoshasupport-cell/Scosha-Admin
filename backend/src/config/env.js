@@ -73,12 +73,13 @@ const envSchema = z.object({
 
   /** Google Gemini (universal image understanding + specialized analysis + rerank) */
   GEMINI_API_KEY: z.string().optional().default(''),
-  GEMINI_MODEL: z.string().optional().default('gemini-flash-latest'),
+  // Prefer the reliable lite model first — flash-latest / 3.8 often 503 or hang 25s+.
+  GEMINI_MODEL: z.string().optional().default('gemini-3.5-flash-lite'),
   /** Comma-separated models tried in order when the primary returns 429/5xx/404. */
   GEMINI_FALLBACK_MODELS: z
     .string()
     .optional()
-    .default('gemini-3.8-flash,gemini-3.5-flash-lite,gemini-flash-lite-latest'),
+    .default('gemini-flash-lite-latest,gemini-flash-latest'),
   /** Include the internal decision trace in API responses (never enable in production). */
   AI_DEBUG_RESPONSE: z
     .union([z.boolean(), z.string()])
@@ -87,6 +88,74 @@ const envSchema = z.object({
       if (typeof v === 'boolean') return v;
       return ['1', 'true', 'yes', 'on'].includes(String(v || '').toLowerCase());
     }),
+
+  /** Meta Commerce Manager product feed + Catalog API */
+  META_CATALOG_FEED_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined || v === null || v === '') return true;
+      if (typeof v === 'boolean') return v;
+      return !['0', 'false', 'no', 'off'].includes(String(v).toLowerCase());
+    }),
+  META_CATALOG_FEED_TOKEN: z.string().optional().default(''),
+  STORE_URL: z.string().optional().default(''),
+  STORE_CURRENCY: z.string().optional().default(''),
+  PUBLIC_API_URL: z.string().optional().default(''),
+  META_FEED_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  META_APP_ID: z.string().optional().default(''),
+  META_APP_SECRET: z.string().optional().default(''),
+  META_ACCESS_TOKEN: z.string().optional().default(''),
+  META_CATALOG_ID: z.string().optional().default(''),
+  /**
+   * When true (default) and META_ACCESS_TOKEN + META_CATALOG_ID are set,
+   * admin product create/update/archive pushes Catalog Batch API sync immediately.
+   */
+  META_CATALOG_AUTO_SYNC: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined || v === null || v === '') return true;
+      if (typeof v === 'boolean') return v;
+      return !['0', 'false', 'no', 'off'].includes(String(v).toLowerCase());
+    }),
+  META_GRAPH_API_VERSION: z.string().optional().default('v21.0'),
+  /** Meta Pixel / Dataset ID for Conversions API (same as NEXT_PUBLIC_META_PIXEL_ID) */
+  META_PIXEL_ID: z.string().optional().default(''),
+  /** Dedicated CAPI token from Events Manager (falls back to META_ACCESS_TOKEN) */
+  META_CAPI_ACCESS_TOKEN: z.string().optional().default(''),
+  /** Optional: Events Manager → Test events → "Test server events" code */
+  META_CAPI_TEST_EVENT_CODE: z.string().optional().default(''),
+
+  /**
+   * Organic Instagram + Facebook Page photo posts when a product goes live.
+   * NOT Shops/Catalog — works in Lebanon as normal posts.
+   * Token needs: instagram_content_publish, pages_manage_posts
+   */
+  META_ORGANIC_AUTO_POST_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined || v === null || v === '') return false;
+      if (typeof v === 'boolean') return v;
+      return ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase());
+    }),
+  META_IG_USER_ID: z.string().optional().default(''),
+  META_PAGE_ID: z.string().optional().default(''),
+  /** Prefer Page access token; falls back to META_PAGE_ACCESS_TOKEN then META_ACCESS_TOKEN */
+  META_ORGANIC_ACCESS_TOKEN: z.string().optional().default(''),
+  META_PAGE_ACCESS_TOKEN: z.string().optional().default(''),
+  /** Max organic photo posts per UTC day (queue drain). Default 50. */
+  META_ORGANIC_DAILY_LIMIT: z.coerce.number().int().positive().max(100).default(50),
+  /** Delay between posts inside a batch (ms). Default 45000. */
+  META_ORGANIC_POST_GAP_MS: z.coerce.number().int().nonnegative().default(45000),
+  /** UTC hour (0–23) when the daily batch may start. Default 8. */
+  META_ORGANIC_POST_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(8),
+
+  /** Twilio SMS for phone OTP (optional — phone signup/COD verification requires these in production) */
+  TWILIO_ACCOUNT_SID: z.string().optional().default(''),
+  TWILIO_AUTH_TOKEN: z.string().optional().default(''),
+  TWILIO_FROM_NUMBER: z.string().optional().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -49,6 +49,16 @@ const nextConfig = {
     // Legacy Amaz/Pupasita catalog codes → Scosha-only sco codes
     return [
       {
+        source: "/faq",
+        destination: "/contact",
+        permanent: false,
+      },
+      {
+        source: "/size-guide",
+        destination: "/shop?category=clothes",
+        permanent: false,
+      },
+      {
         source: "/product/:slug*-ama-:code",
         destination: "/product/:slug*-sco-:code",
         permanent: true,

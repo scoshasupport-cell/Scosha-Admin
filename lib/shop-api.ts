@@ -2,6 +2,7 @@ import type { Product, ProductColor, ProductVariant, CartLine } from "@/types/ec
 import { filterNonAmazonImages, productImageSrc, productImages } from "@/lib/images"
 import { isPlaceholderColorName } from "@/lib/utils"
 import { enrichProductTyping } from "@/lib/product-types"
+import { cleanProductTitle } from "@/lib/product-display"
 
 const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"]
 
@@ -191,6 +192,7 @@ export interface ApiUser {
   gender?: string | null
   preferredSize?: string | null
   isEmailVerified?: boolean
+  isPhoneVerified?: boolean
   status?: string
   isVip?: boolean
   vipUnlockedAt?: string | null
@@ -362,12 +364,14 @@ export function mapApiProduct(product: ApiProduct): Product {
     const id = apiEntityId(v)
     const color = variantColorName(v)
     const stock = Math.max(0, Number(v.stock) || 0)
+    const sku = String(v.sku || "").trim() || undefined
     return {
       id,
       title: [color, v.size].filter(Boolean).join(" / ") || "Default",
       size: v.size,
       colorName: color,
       shadeHex: variantColorHex(v),
+      sku,
       inStock: stock > 0,
       stock,
       price: Number(v.price),
@@ -383,11 +387,7 @@ export function mapApiProduct(product: ApiProduct): Product {
 
   return enrichProductTyping({
     id: apiEntityId(product),
-    title: (product.name || "")
-      .replace(/pupasita\s*/gi, "")
-      .replace(/\bAMA\b/gi, "")
-      .replace(/\s{2,}/g, " ")
-      .trim(),
+    title: cleanProductTitle(product.name),
     handle: scoHandle,
     brand: brandName(product),
     category: categoryName(product),
@@ -405,7 +405,10 @@ export function mapApiProduct(product: ApiProduct): Product {
     colors,
     sizes: sizes.length ? sizes : ["One Size"],
     description: (product.description || "").replace(/pupasita\s*/gi, "").trim(),
-    details: Array.isArray(product.details) ? product.details : [],
+    details: (Array.isArray(product.details) ? product.details : []).filter(
+      (d) =>
+        !/stock qty from sheet|price source:\s*sheet|sheet group:/i.test(String(d)),
+    ),
     specs: normalizeSpecs(asRecord(product.specs)),
     rating: product.ratingAvg ?? 0,
     reviewCount: product.reviewCount ?? 0,
@@ -512,6 +515,7 @@ export function cartItemId(item: ApiCartItem): string {
 export function mapCartItemToLine(item: ApiCartItem): CartLine {
   const product = typeof item.productId === "object" && item.productId ? item.productId : null
   const variant = typeof item.variantId === "object" && item.variantId ? item.variantId : null
+  const sku = String(variant?.sku || "").trim() || undefined
   return {
     productId: apiEntityId(item.productId),
     variantId: cartItemId(item),
@@ -526,6 +530,7 @@ export function mapCartItemToLine(item: ApiCartItem): CartLine {
     handle: cartItemSlug(item),
     size: item.size || variant?.size,
     color: item.color || variant?.color?.name || variant?.colorName,
+    sku,
   }
 }
 

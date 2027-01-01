@@ -24,6 +24,7 @@ import {
   UserCog,
   Bell,
   Ruler,
+  Share2,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -53,6 +54,7 @@ const nav = [
   { label: 'Roles', to: '/roles', icon: Shield },
   { label: 'Admins', to: '/admins', icon: UserCog },
   { label: 'Settings', to: '/settings', icon: Settings },
+  { label: 'Meta Integration', to: '/integrations/meta', icon: Share2 },
 ];
 
 interface SidebarProps {

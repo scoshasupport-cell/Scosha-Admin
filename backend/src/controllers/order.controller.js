@@ -19,6 +19,12 @@ const createOrder = asyncHandler(async (req, res) => {
     deliveryMethod: req.body.deliveryMethod,
     couponCode: req.body.couponCode,
     notes: req.body.notes,
+    requestMeta: {
+      clientIp: req.ip || req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim(),
+      userAgent: req.get('user-agent') || '',
+      fbp: req.cookies?._fbp || req.headers['x-fbp'] || '',
+      fbc: req.cookies?._fbc || req.headers['x-fbc'] || '',
+    },
   });
   return ApiResponse.created(res, order, 'Order placed successfully');
 });

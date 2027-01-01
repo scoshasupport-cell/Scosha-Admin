@@ -18,6 +18,7 @@ const {
   consumeVipCheckoutPerks,
   VIP_ORDER_THRESHOLD,
 } = require('./vip.service');
+const { trackPurchaseAsync } = require('./meta/metaConversionsApi.service');
 
 const ORDER_INCLUDE = {
   items: true,
@@ -539,13 +540,24 @@ function sendOrderEmails(order, settings) {
   }
 }
 
-async function createOrder({ userId, addressId, deliveryMethod = 'standard', couponCode, notes }) {
+async function createOrder({
+  userId,
+  addressId,
+  deliveryMethod = 'standard',
+  couponCode,
+  notes,
+  requestMeta = {},
+}) {
   const uid = parseId(userId);
   const user = await prisma.user.findUnique({ where: { id: uid } });
   if (!user) {
     throw ApiError.unauthorized('User not found');
   }
-  if (!user.isEmailVerified && !(user.phone && !user.email)) {
+  const phoneOnly = Boolean(user.phone && !user.email);
+  if (phoneOnly && !user.isPhoneVerified) {
+    throw ApiError.forbidden('Phone verification required', null, 'PHONE_NOT_VERIFIED');
+  }
+  if (!phoneOnly && !user.isEmailVerified) {
     throw ApiError.forbidden('Email verification required', null, 'EMAIL_NOT_VERIFIED');
   }
 
@@ -719,6 +731,11 @@ async function createOrder({ userId, addressId, deliveryMethod = 'standard', cou
   if (txResult?.vipReward?.granted) {
     notifyVipUnlocked(txResult.vipReward);
   }
+  trackPurchaseAsync({
+    order: mapped,
+    user: { id: uid, email: user.email, phone: user.phone, name: user.name },
+    request: requestMeta,
+  });
 
   const reward = txResult?.vipReward;
   return {

@@ -46,7 +46,11 @@ interface AuthContextValue {
     user?: AuthUser
   }>
   verifyEmail: (email: string, otp: string) => Promise<AuthUser>
-  resendOtp: (email: string) => Promise<{ message?: string; devOtp?: string }>
+  verifyPhone: (phone: string, otp: string) => Promise<AuthUser>
+  resendOtp: (input: string | { email?: string; phone?: string }) => Promise<{
+    message?: string
+    devOtp?: string
+  }>
   logout: () => Promise<void>
   forgotPassword: (email: string) => Promise<string>
   resetPassword: (input: {
@@ -217,10 +221,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adoptCartAfterAuth],
   )
 
-  const resendOtp = useCallback(async (email: string) => {
+  const verifyPhone = useCallback(
+    async (phone: string, otp: string) => {
+      const res = await api.post<{ user: AuthUser }>("/auth/verify-phone", { phone, otp }, { skipAuth: true })
+      await adoptCartAfterAuth(res.data.user)
+      setUser(res.data.user)
+      return res.data.user
+    },
+    [adoptCartAfterAuth],
+  )
+
+  const resendOtp = useCallback(async (input: string | { email?: string; phone?: string }) => {
+    const body = typeof input === "string" ? { email: input } : input
     const res = await api.post<{ message?: string; devOtp?: string }>(
       "/auth/resend-otp",
-      { email },
+      body,
       { skipAuth: true },
     )
     return res.data
@@ -264,6 +279,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       register,
       verifyEmail,
+      verifyPhone,
       resendOtp,
       logout,
       forgotPassword,
@@ -277,6 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       register,
       verifyEmail,
+      verifyPhone,
       resendOtp,
       logout,
       forgotPassword,
