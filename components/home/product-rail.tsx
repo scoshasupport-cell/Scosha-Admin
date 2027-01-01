@@ -17,6 +17,10 @@ export interface ProductRailData {
 
 const AUTO_MS = 3200
 
+/** Match homepage category-strip card widths at each breakpoint. */
+const RAIL_CARD_WIDTH =
+  "w-[44%] shrink-0 snap-start sm:w-[30%] md:w-[23%] lg:w-[16%] xl:w-[14%]"
+
 export function ProductRail({ rail }: { rail: ProductRailData }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [activeTab, setActiveTab] = useState(0)
@@ -123,9 +127,9 @@ export function ProductRail({ rail }: { rail: ProductRailData }) {
         {rail.products.map((product, index) => (
           <div
             key={`${rail.id}-${product.id}-${index}`}
-            className="w-[min(44vw,11rem)] shrink-0 snap-start sm:w-48 md:w-52 lg:w-56"
+            className={RAIL_CARD_WIDTH}
           >
-            <ProductCard product={product} />
+            <ProductCard product={product} variant="rail" />
           </div>
         ))}
       </div>

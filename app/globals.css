@@ -27,6 +27,7 @@
   --color-primary-text:  #1A1A1A;
   --color-subtext:       #6B6560;
   --color-muted:         #9A948C;
+  --color-price:         #047857;   /* Selling price; WCAG AA on cream/white */
 
   /* ── Border / Divider ───────────────────────── */
   --color-border-subtle: #E5DFD6;

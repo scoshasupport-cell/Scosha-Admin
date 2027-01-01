@@ -299,6 +299,7 @@ export function ShopView({ filters, products }: ShopViewProps) {
                   <ProductCard
                     key={p.id}
                     product={p}
+                    variant="listing"
                     compareEnabled={compareEnabled}
                     compared={compareIds.includes(p.id)}
                     onCompareToggle={(prod) => {

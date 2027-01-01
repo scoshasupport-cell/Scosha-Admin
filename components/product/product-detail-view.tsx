@@ -248,7 +248,7 @@ export function ProductDetailView({ product }: { product: Product }) {
             <div className="flex items-baseline gap-3">
               <Price
                 amount={product.price}
-                className="text-lg font-bold text-primary-text sm:text-xl"
+                className="text-lg font-bold text-price sm:text-xl"
               />
               {product.compareAtPrice && product.compareAtPrice > product.price && (
                 <Price
