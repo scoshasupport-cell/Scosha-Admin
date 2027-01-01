@@ -1,6 +1,7 @@
 import type { Product } from "@/types/ecommerce"
 import { PRODUCTS } from "@/lib/products"
 import { productMatchesSubFilter, enrichProductTyping } from "@/lib/product-types"
+import { availableProductColors } from "@/lib/utils"
 
 export interface FilterState {
   q?: string
@@ -102,7 +103,12 @@ export function applyFilters(filters: FilterState, catalog: Product[] = PRODUCTS
     if (filters.brands.length && !filters.brands.includes(p.brand)) return false
     if (filters.badge && p.badge?.toLowerCase() !== filters.badge.toLowerCase()) return false
     if (filters.sizes.length && !p.sizes?.some((s) => filters.sizes.includes(s))) return false
-    if (filters.colors.length && !p.colors?.some((c) => filters.colors.includes(c.name))) return false
+    if (
+      filters.colors.length &&
+      !availableProductColors(p.colors, p.variants, p.inStock).some((c) => filters.colors.includes(c.name))
+    ) {
+      return false
+    }
     if (
       filters.genders.length &&
       !filters.genders.some(

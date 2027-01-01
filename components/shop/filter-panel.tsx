@@ -81,9 +81,7 @@ export function FilterPanel({ filters, products = [], onFilterChange }: FilterPa
       : facets.brands.map((name) => ({ slug: name.toLowerCase().replace(/\s+/g, "-"), name }))
 
   const sizeOptions = facets.sizes.length ? facets.sizes : ["XS", "S", "M", "L", "XL", "XXL"]
-  const colorOptions = facets.colors.length
-    ? facets.colors
-    : [{ name: "Black", hex: "#222222" }, { name: "Navy", hex: "#28344E" }]
+  const colorOptions = facets.colors
 
   return (
     <div className="flex flex-col divide-y divide-border-subtle text-primary-text">

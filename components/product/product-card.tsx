@@ -10,7 +10,7 @@ import { useQuickView } from "@/lib/store"
 import type { Product } from "@/types/ecommerce"
 import { Price } from "@/components/price"
 import { colorSwatchStyle } from "@/lib/color-swatch"
-import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
+import { availableProductColors, cn, isPlaceholderColorName } from "@/lib/utils"
 
 const AUTO_MS = 1600
 const MANUAL_PAUSE_MS = 3000
@@ -39,7 +39,7 @@ export function ProductCard({
   compared?: boolean
   onCompareToggle?: (product: Product) => void
 }) {
-  const displayColors = visibleProductColors(product.colors)
+  const displayColors = availableProductColors(product.colors, product.variants, product.inStock)
   const [activeColor, setActiveColor] = useState(displayColors[0]?.name || "")
   const slides = useMemo(() => {
     const g = cardGallery(product, activeColor)

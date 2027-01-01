@@ -10,14 +10,14 @@ import { useBagCart } from "@/hooks/useBagCart"
 import { useShopWishlist } from "@/hooks/useShopWishlist"
 import { Price } from "@/components/price"
 import { colorSwatchStyle } from "@/lib/color-swatch"
-import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
+import { availableProductColors, cn, isPlaceholderColorName } from "@/lib/utils"
 
 export function QuickView() {
   const { product, close } = useQuickView()
   const { addProduct } = useBagCart()
   const wishlist = useShopWishlist()
   const displayColors = useMemo(
-    () => (product ? visibleProductColors(product.colors) : []),
+    () => (product ? availableProductColors(product.colors, product.variants, product.inStock) : []),
     [product],
   )
   const [color, setColor] = useState("")

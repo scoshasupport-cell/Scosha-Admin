@@ -1,7 +1,7 @@
 import type { Product, ProductColor, ProductVariant, CartLine } from "@/types/ecommerce"
 import { filterNonAmazonImages, productImageSrc, productImages } from "@/lib/images"
 import { resolveColorHex } from "@/lib/color-swatch"
-import { isPlaceholderColorName } from "@/lib/utils"
+import { availableProductColors } from "@/lib/utils"
 import { enrichProductTyping } from "@/lib/product-types"
 import { cleanProductTitle } from "@/lib/product-display"
 
@@ -541,8 +541,7 @@ export function catalogFacets(products: Product[]) {
   const sizes = sortSizes([...new Set(products.flatMap((p) => p.sizes || []))])
   const colors = [...new Map(
     products
-      .flatMap((p) => p.colors || [])
-      .filter((c) => !isPlaceholderColorName(c.name))
+      .flatMap((p) => availableProductColors(p.colors, p.variants, p.inStock))
       .map((c) => [c.name, c]),
   ).values()]
   const subCategories = [...new Set(products.map((p) => p.subCategory).filter(Boolean))].sort()
