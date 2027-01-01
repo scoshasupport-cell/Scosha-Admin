@@ -31,13 +31,17 @@ export function ProductCard({
   compareEnabled,
   compared,
   onCompareToggle,
+  variant = "default",
 }: {
   product: Product
   className?: string
   compareEnabled?: boolean
   compared?: boolean
   onCompareToggle?: (product: Product) => void
+  /** Homepage rails use category-card proportions; other surfaces keep the default square card. */
+  variant?: "default" | "rail"
 }) {
+  const isRail = variant === "rail"
   const displayColors = visibleProductColors(product.colors)
   const [activeColor, setActiveColor] = useState(displayColors[0]?.name || "")
   const slides = useMemo(() => {
@@ -196,7 +200,12 @@ export function ProductCard({
   return (
     <article className={cn("group relative flex min-w-0 flex-col bg-transparent text-left", className)}>
       {/* Image Container */}
-      <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-2xl bg-surface-2 transition-all duration-300 group-hover:shadow-lg group-hover:shadow-brand/10">
+      <div
+        className={cn(
+          "relative mb-3 w-full overflow-hidden rounded-2xl bg-surface-2 transition-all duration-300 group-hover:shadow-lg group-hover:shadow-brand/10",
+          isRail ? "aspect-[3/4]" : "aspect-square",
+        )}
+      >
         {/* Discount Badge */}
         {saveAmount > 0 ? (
           <span
@@ -257,7 +266,11 @@ export function ProductCard({
                     src={src}
                     alt={i === 0 ? product.title : ""}
                     fill
-                    sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw"
+                    sizes={
+                      isRail
+                        ? "(max-width: 640px) 48vw, (max-width: 1024px) 26vw, 18vw"
+                        : "(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw"
+                    }
                     className="pointer-events-none object-cover"
                     draggable={false}
                     priority={i === 0}
