@@ -9,6 +9,7 @@ import { useQuickView } from "@/lib/store"
 import { useBagCart } from "@/hooks/useBagCart"
 import { useShopWishlist } from "@/hooks/useShopWishlist"
 import { Price } from "@/components/price"
+import { colorSwatchStyle } from "@/lib/color-swatch"
 import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
 
 export function QuickView() {
@@ -147,7 +148,7 @@ export function QuickView() {
                           "h-7 w-7 rounded-full border-2 border-white transition",
                           color === c.name ? "ring-2 ring-brand ring-offset-1" : "opacity-80",
                         )}
-                        style={{ backgroundColor: c.hex }}
+                        style={colorSwatchStyle(c.name, c.hex)}
                       />
                     ))}
                   </div>

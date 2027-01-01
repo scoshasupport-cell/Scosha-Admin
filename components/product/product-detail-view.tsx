@@ -12,6 +12,7 @@ import { useProducts } from "@/hooks/useCatalog"
 import { ProductCard } from "@/components/product/product-card"
 import { ProductCardSkeleton } from "@/components/ui/skeleton"
 import { getChartForProduct, SIZE_GUIDE_TIP, SIZE_MEASURE_TIPS } from "@/lib/size-guide"
+import { colorSwatchStyle } from "@/lib/color-swatch"
 import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
 import { SCOSHA_CONTACT } from "@/lib/contact"
 import { productDepartmentDisplay } from "@/lib/product-types"
@@ -283,7 +284,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                         ? "ring-2 ring-[var(--color-sale)] ring-offset-2"
                         : "opacity-80"
                     )}
-                    style={{ backgroundColor: c.hex }}
+                    style={colorSwatchStyle(c.name, c.hex)}
                   />
                 ))}
               </div>

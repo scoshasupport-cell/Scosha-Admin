@@ -6,6 +6,7 @@ import Link from "next/link"
 import { type FilterState, buildQuery } from "@/lib/filters"
 import { useCurrency } from "@/lib/use-currency"
 import { useBrands, useCategories } from "@/hooks/useCatalog"
+import { colorSwatchStyle } from "@/lib/color-swatch"
 import { catalogFacets } from "@/lib/shop-api"
 import { CLOTHES_SHOP_BY, isSubActive } from "@/lib/category-routes"
 import {
@@ -308,7 +309,7 @@ export function FilterPanel({ filters, products = [], onFilterChange }: FilterPa
                 >
                   <span
                     className="h-3.5 w-3.5 rounded-full border border-black/10 shrink-0 shadow-2xs"
-                    style={{ backgroundColor: c.hex }}
+                    style={colorSwatchStyle(c.name, c.hex)}
                   />
                   <span className="truncate">{c.name}</span>
                 </button>

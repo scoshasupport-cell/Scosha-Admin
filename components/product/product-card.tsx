@@ -9,6 +9,7 @@ import { useBagCart } from "@/hooks/useBagCart"
 import { useQuickView } from "@/lib/store"
 import type { Product } from "@/types/ecommerce"
 import { Price } from "@/components/price"
+import { colorSwatchStyle } from "@/lib/color-swatch"
 import { cn, isPlaceholderColorName, visibleProductColors } from "@/lib/utils"
 
 const AUTO_MS = 1600
@@ -333,7 +334,7 @@ export function ProductCard({
                 "h-6 w-6 rounded-full border-2 border-white transition-all hover:scale-110",
                 activeColor === c.name ? "ring-2 ring-brand ring-offset-1" : "opacity-80"
               )}
-              style={{ backgroundColor: c.hex }}
+              style={colorSwatchStyle(c.name, c.hex)}
             />
           ))}
           {displayColors.length > 5 && (

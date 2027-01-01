@@ -1,5 +1,6 @@
 import type { Product, ProductColor, ProductVariant, CartLine } from "@/types/ecommerce"
 import { filterNonAmazonImages, productImageSrc, productImages } from "@/lib/images"
+import { resolveColorHex } from "@/lib/color-swatch"
 import { isPlaceholderColorName } from "@/lib/utils"
 import { enrichProductTyping } from "@/lib/product-types"
 import { cleanProductTitle } from "@/lib/product-display"
@@ -283,7 +284,7 @@ function variantColorName(v: ApiVariant): string {
 }
 
 function variantColorHex(v: ApiVariant): string {
-  return v.color?.hex || v.colorHex || "#111111"
+  return resolveColorHex(variantColorName(v), v.color?.hex || v.colorHex)
 }
 
 function parseSpecSizes(product: ApiProduct): string[] {
@@ -352,7 +353,7 @@ export function mapApiProduct(product: ApiProduct): Product {
     const fallback = images.map(productImageSrc).filter(Boolean)
     colorMap.set("Default", {
       name: "Default",
-      hex: "#111111",
+      hex: resolveColorHex("Default"),
       image: fallback[0] || "",
       image2: fallback[1] || fallback[0] || "",
       images: fallback,
