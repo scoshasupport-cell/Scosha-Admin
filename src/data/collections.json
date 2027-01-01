@@ -1,0 +1,86 @@
+[
+ {
+  "slug": "new-in",
+  "title": "New In",
+  "subtitle": "Just arrived",
+  "image": "https://m.media-amazon.com/images/I/81XCz0qN-LL._AC_SL1500_.jpg",
+  "count": 109
+ },
+ {
+  "slug": "all",
+  "title": "All Products",
+  "subtitle": "Full catalogue",
+  "image": "https://m.media-amazon.com/images/I/81XCz0qN-LL._AC_SL1500_.jpg",
+  "count": 109
+ },
+ {
+  "slug": "clothes",
+  "title": "Clothes",
+  "subtitle": "Shop the department",
+  "image": "https://res.cloudinary.com/q510qtzf/image/upload/v1790418409/amaz/winter/pup-clo-053/1--Mn-barr3.jpg",
+  "count": 57
+ },
+ {
+  "slug": "furniture",
+  "title": "Furniture",
+  "subtitle": "Shop the department",
+  "image": "https://m.media-amazon.com/images/I/81XCz0qN-LL._AC_SL1500_.jpg",
+  "count": 52
+ },
+ {
+  "slug": "furniture-curtains",
+  "title": "Curtains",
+  "subtitle": "Furniture",
+  "image": "https://m.media-amazon.com/images/I/81XCz0qN-LL._AC_SL1500_.jpg",
+  "count": 49
+ },
+ {
+  "slug": "furniture-mattress-toppers",
+  "title": "Mattress Toppers",
+  "subtitle": "Furniture",
+  "image": "https://res.cloudinary.com/qphi6pla/image/upload/v1791319275/scosha/furniture/mattress-toppers/mattress-topper-1.jpg",
+  "count": 3
+ },
+ {
+  "slug": "clothes-men-shoes",
+  "title": "Men Shoes",
+  "subtitle": "Clothes",
+  "image": "https://res.cloudinary.com/q510qtzf/image/upload/v1790418409/amaz/winter/pup-clo-053/1--Mn-barr3.jpg",
+  "count": 1
+ },
+ {
+  "slug": "clothes-women-shoes",
+  "title": "Women Shoes",
+  "subtitle": "Clothes",
+  "image": "https://res.cloudinary.com/q510qtzf/image/upload/v1790418754/amaz/winter/pup-clo-054/2--Mn-barra1.jpg",
+  "count": 18
+ },
+ {
+  "slug": "clothes-women-bags",
+  "title": "Women Bags",
+  "subtitle": "Clothes",
+  "image": "https://res.cloudinary.com/q510qtzf/image/upload/v1790453257/amaz/winter/pup-clo-071/bag-1.jpg",
+  "count": 4
+ },
+ {
+  "slug": "clothes-men",
+  "title": "Men",
+  "subtitle": "Clothes",
+  "image": "https://res.cloudinary.com/q510qtzf/image/upload/v1790462503/amaz/winter/pup-clo-075/cloth-1.jpg",
+  "count": 14
+ },
+ {
+  "slug": "clothes-women",
+  "title": "Women",
+  "subtitle": "Clothes",
+  "image": "https://res.cloudinary.com/q510qtzf/image/upload/v1790462518/amaz/winter/pup-clo-076/cloth-1.jpg",
+  "count": 19
+ },
+ {
+  "slug": "clothes-kids",
+  "title": "Kids",
+  "subtitle": "Clothes",
+  "image": "https://res.cloudinary.com/q510qtzf/image/upload/v1790462562/amaz/winter/pup-clo-079/cloth-1.jpg",
+  "count": 1
+ }
+]

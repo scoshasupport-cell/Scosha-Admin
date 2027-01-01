@@ -1,25 +1,30 @@
 "use client"
 
 import Link from "next/link"
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useEffect, useState, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { ApiError } from "@/lib/api"
 import { consumeWishlistRedirect } from "@/lib/pending-wishlist"
 import { useAuth } from "@/lib/auth"
-import { Suspense } from "react"
 
 function VerifyForm() {
   const router = useRouter()
   const params = useSearchParams()
   const emailFromQuery = params.get("email") || ""
-  const { verifyEmail, resendOtp } = useAuth()
+  const phoneFromQuery = params.get("phone") || ""
+  const mode: "email" | "phone" = phoneFromQuery && !emailFromQuery ? "phone" : "email"
+  const { verifyEmail, verifyPhone, resendOtp } = useAuth()
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState(emailFromQuery)
+  const [phone, setPhone] = useState(phoneFromQuery)
 
   useEffect(() => {
     if (emailFromQuery) setEmail(emailFromQuery)
   }, [emailFromQuery])
+  useEffect(() => {
+    if (phoneFromQuery) setPhone(phoneFromQuery)
+  }, [phoneFromQuery])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -27,9 +32,14 @@ function VerifyForm() {
     const otp = String(fd.get("otp") || "")
     setBusy(true)
     try {
-      await verifyEmail(email, otp)
+      if (mode === "phone") {
+        await verifyPhone(phone, otp)
+        toast.success("Phone verified")
+      } else {
+        await verifyEmail(email, otp)
+        toast.success("Email verified")
+      }
       const savedNext = consumeWishlistRedirect()
-      toast.success(savedNext ? "Saved to your wishlist" : "Email verified")
       router.push(savedNext || "/checkout")
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Verification failed")
@@ -40,7 +50,8 @@ function VerifyForm() {
 
   async function onResend() {
     try {
-      const res = await resendOtp(email)
+      const res =
+        mode === "phone" ? await resendOtp({ phone }) : await resendOtp({ email })
       toast.success(res.message || "OTP resent")
       if (res.devOtp) toast.message(`Dev OTP: ${res.devOtp}`)
     } catch (err) {
@@ -51,16 +62,33 @@ function VerifyForm() {
   return (
     <main className="store-container py-10 md:py-16">
       <form onSubmit={onSubmit} className="mx-auto max-w-md space-y-4">
-        <h1 className="text-[28px] font-bold">Verify email</h1>
-        <p className="text-sm text-muted">Enter the 6-digit code we sent to your email.</p>
-        <input
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          type="email"
-          className="h-12 w-full rounded-full bg-[#ededed] px-5 text-[15px] outline-none"
-          placeholder="Email"
-        />
+        <h1 className="text-[28px] font-bold">
+          {mode === "phone" ? "Verify phone" : "Verify email"}
+        </h1>
+        <p className="text-sm text-muted">
+          {mode === "phone"
+            ? "Enter the 6-digit code we sent by SMS."
+            : "Enter the 6-digit code we sent to your email."}
+        </p>
+        {mode === "phone" ? (
+          <input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            required
+            type="tel"
+            className="h-12 w-full rounded-full bg-[#ededed] px-5 text-[15px] outline-none"
+            placeholder="Phone"
+          />
+        ) : (
+          <input
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            type="email"
+            className="h-12 w-full rounded-full bg-[#ededed] px-5 text-[15px] outline-none"
+            placeholder="Email"
+          />
+        )}
         <input
           name="otp"
           required

@@ -71,7 +71,7 @@ function mapVariant(variant) {
     name: variant.colorName || variant.color?.name || '',
     hex: variant.colorHex || variant.color?.hex || null,
   };
-  return mapped;
+  return withLegacyId(mapped);
 }
 
 function toScoCatalogSlug(slug) {
@@ -101,7 +101,8 @@ function mapProduct(product) {
       .filter(Boolean);
   }
   if (mapped.ratingAvg != null) mapped.ratingAvg = Number(mapped.ratingAvg);
-  return mapped;
+  // Admin UI historically expects Mongo-style `_id` alongside Prisma `id`.
+  return withLegacyId(mapped);
 }
 
 function shippingAddressFromOrder(order) {

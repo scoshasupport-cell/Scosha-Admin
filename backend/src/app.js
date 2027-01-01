@@ -135,6 +135,9 @@ app.get('/api/docs.json', (_req, res) => {
 
 app.use('/api/v1', apiRoutes);
 
+// Alias for Meta Commerce Manager docs that expect /api/meta/product-feed
+app.use('/api/meta', require('./routes/meta.routes'));
+
 app.use(notFoundHandler);
 app.use(errorHandler);
 

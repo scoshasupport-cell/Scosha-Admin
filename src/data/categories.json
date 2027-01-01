@@ -1,0 +1,68 @@
+[
+ {
+  "slug": "clothes",
+  "name": "Clothes",
+  "sortOrder": 0,
+  "subcategories": [
+   {
+    "slug": "clothes-men-shoes",
+    "sub": "men-shoes",
+    "name": "Men Shoes"
+   },
+   {
+    "slug": "clothes-women-shoes",
+    "sub": "women-shoes",
+    "name": "Women Shoes"
+   },
+   {
+    "slug": "clothes-women-bags",
+    "sub": "women-bags",
+    "name": "Women Bags"
+   },
+   {
+    "slug": "clothes-men",
+    "sub": "men",
+    "name": "Men"
+   },
+   {
+    "slug": "clothes-women",
+    "sub": "women",
+    "name": "Women"
+   },
+   {
+    "slug": "clothes-kids",
+    "sub": "kids",
+    "name": "Kids"
+   }
+  ]
+ },
+ {
+  "slug": "furniture",
+  "name": "Furniture",
+  "sortOrder": 1,
+  "subcategories": [
+   {
+    "slug": "furniture-curtains",
+    "sub": "curtains",
+    "name": "Curtains"
+   },
+   {
+    "slug": "furniture-mattress-toppers",
+    "sub": "mattress-toppers",
+    "name": "Mattress Toppers"
+   }
+  ]
+ },
+ {
+  "slug": "skincare",
+  "name": "Skincare",
+  "sortOrder": 2,
+  "subcategories": []
+ },
+ {
+  "slug": "electronics",
+  "name": "Electronics",
+  "sortOrder": 3,
+  "subcategories": []
+ }
+]

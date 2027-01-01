@@ -4,7 +4,8 @@ const { prisma } = require('../config/prisma');
 const { env } = require('../config/env');
 const { sendEmail, sendEmailAsync } = require('../config/email');
 const { ApiError } = require('../utils/ApiError');
-const { generateOtp } = require('../utils/otp');
+const { generateOtp, hashOtp, verifyStoredOtp } = require('../utils/otp');
+const { sendPhoneOtpSms, isSmsConfigured } = require('./sms.service');
 const logger = require('../utils/logger');
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -132,12 +133,23 @@ async function register({ name, email, phone, password, gender, preferredSize, a
     where: { name: 'Customer' },
   });
   const passwordHash = await bcrypt.hash(password, env.BCRYPT_SALT_ROUNDS);
-  const otp = normalizedEmail ? generateOtp(6) : null;
+  const phoneOnly = Boolean(normalizedPhone && !normalizedEmail);
+  const otp = generateOtp(6);
+  const otpHash = hashOtp(otp);
 
   const genderValue =
     gender === 'women' || gender === 'men' || gender === 'unisex' ? gender : null;
   const sizeValue =
     preferredSize && String(preferredSize).trim() ? String(preferredSize).trim().slice(0, 20) : null;
+
+  // Phone-only signup requires SMS in production so we never create unverified COD-ready accounts.
+  if (phoneOnly && env.isProd && !isSmsConfigured()) {
+    throw ApiError.serviceUnavailable(
+      'Phone registration is temporarily unavailable. Configure SMS (Twilio) or register with email.',
+      null,
+      'SMS_NOT_CONFIGURED'
+    );
+  }
 
   const user = await prisma.user.create({
     data: {
@@ -147,8 +159,9 @@ async function register({ name, email, phone, password, gender, preferredSize, a
       passwordHash,
       roleId: customerRole?.id ?? null,
       isEmailVerified: false,
-      otpCode: otp,
-      otpExpiry: otp ? new Date(Date.now() + OTP_TTL_MS) : null,
+      isPhoneVerified: false,
+      otpCode: otpHash,
+      otpExpiry: new Date(Date.now() + OTP_TTL_MS),
       gender: genderValue,
       preferredSize: sizeValue,
     },
@@ -176,13 +189,26 @@ async function register({ name, email, phone, password, gender, preferredSize, a
     }
   }
 
-  if (!normalizedEmail) {
-    const tokens = await issueCustomerTokens(user);
-    return {
-      ...tokens,
+  if (phoneOnly) {
+    const sms = await sendPhoneOtpSms({ phone: normalizedPhone, otp, name: user.name });
+    if (!sms.success && !env.isDev && !env.isTest) {
+      logger.warn(`Phone OTP SMS failed for ****${String(normalizedPhone).slice(-4)}: ${sms.message}`);
+    }
+    if (!sms.success && (env.isDev || env.isTest || !sms.configured)) {
+      logger.info(`[DEV PHONE OTP] ****${String(normalizedPhone).slice(-4)} => ${otp}`);
+    }
+    const payload = {
       phone: normalizedPhone,
-      message: 'Account created',
+      requiresPhoneVerification: true,
+      smsConfigured: sms.configured,
+      message: sms.success
+        ? 'Registration successful. Enter the OTP sent to your phone.'
+        : sms.configured
+          ? 'Registration successful, but SMS could not be sent. Request a new code or contact support.'
+          : 'Registration successful. SMS is not configured — use the OTP from the server log in non-production.',
     };
+    if ((env.isDev || env.isTest) && !sms.success) payload.devOtp = otp;
+    return payload;
   }
 
   const mailed = await sendEmail({
@@ -200,12 +226,12 @@ async function register({ name, email, phone, password, gender, preferredSize, a
 
   const payload = {
     email: user.email,
+    requiresEmailVerification: true,
     message: mailed.success
       ? 'Registration successful. Please verify the OTP sent to your email.'
       : 'Registration successful, but email could not be sent. Use the OTP from the server log or contact support.',
   };
 
-  // Only surface Dev OTP when mail failed (or SMTP off) — not when email was delivered
   if (env.isDev && !mailed.success) {
     payload.devOtp = otp;
   }
@@ -223,8 +249,10 @@ async function verifyEmail({ email, otp }) {
       phone: true,
       passwordHash: true,
       isEmailVerified: true,
+      isPhoneVerified: true,
       roleId: true,
       refreshTokenHash: true,
+      tokenVersion: true,
       otpCode: true,
       otpExpiry: true,
       status: true,
@@ -241,7 +269,7 @@ async function verifyEmail({ email, otp }) {
   if (!user.otpCode || !user.otpExpiry || user.otpExpiry < new Date()) {
     throw ApiError.badRequest('OTP expired. Please request a new one.');
   }
-  if (user.otpCode !== otp) {
+  if (!verifyStoredOtp(user.otpCode, otp)) {
     throw ApiError.badRequest('Invalid OTP');
   }
 
@@ -254,7 +282,6 @@ async function verifyEmail({ email, otp }) {
     },
   });
 
-  // Non-blocking — do not delay login tokens on SMTP; test addresses are skipped in sendEmail
   sendEmailAsync({
     to: verified.email,
     subject: 'Welcome to SCOSHA',
@@ -264,7 +291,73 @@ async function verifyEmail({ email, otp }) {
   return issueCustomerTokens(verified);
 }
 
-async function resendOtp({ email }) {
+async function verifyPhone({ phone, otp }) {
+  const user = await findUserByPhone(phone, {
+    id: true,
+    name: true,
+    email: true,
+    phone: true,
+    passwordHash: true,
+    isEmailVerified: true,
+    isPhoneVerified: true,
+    roleId: true,
+    refreshTokenHash: true,
+    tokenVersion: true,
+    otpCode: true,
+    otpExpiry: true,
+    status: true,
+    lastLogin: true,
+    avatar: true,
+    createdAt: true,
+    updatedAt: true,
+  });
+  if (!user) throw ApiError.notFound('User not found');
+  if (user.isPhoneVerified) {
+    return issueCustomerTokens(user);
+  }
+  if (!user.otpCode || !user.otpExpiry || user.otpExpiry < new Date()) {
+    throw ApiError.badRequest('OTP expired. Please request a new one.');
+  }
+  if (!verifyStoredOtp(user.otpCode, otp)) {
+    throw ApiError.badRequest('Invalid OTP');
+  }
+
+  // Consume OTP first so replay of the same code fails even under concurrency.
+  const consumed = await prisma.user.updateMany({
+    where: {
+      id: user.id,
+      otpCode: user.otpCode,
+      isPhoneVerified: false,
+    },
+    data: {
+      isPhoneVerified: true,
+      otpCode: null,
+      otpExpiry: null,
+    },
+  });
+  if (consumed.count !== 1) {
+    throw ApiError.badRequest('Invalid or already used OTP');
+  }
+
+  const verified = await prisma.user.findUnique({ where: { id: user.id } });
+  return issueCustomerTokens(verified);
+}
+
+async function assertOtpCooldown(otpExpiry) {
+  if (!otpExpiry) return;
+  const sentAt = otpExpiry.getTime() - OTP_TTL_MS;
+  const waitMs = OTP_RESEND_COOLDOWN_MS - (Date.now() - sentAt);
+  if (waitMs > 0) {
+    throw ApiError.badRequest(
+      `Please wait ${Math.ceil(waitMs / 1000)}s before requesting another code.`
+    );
+  }
+}
+
+async function resendOtp({ email, phone }) {
+  if (phone && !email) {
+    return resendPhoneOtp({ phone });
+  }
   const user = await prisma.user.findUnique({
     where: { email: email.toLowerCase() },
     select: {
@@ -279,21 +372,13 @@ async function resendOtp({ email }) {
   if (!user) throw ApiError.notFound('User not found');
   if (user.isEmailVerified) throw ApiError.badRequest('Email already verified');
 
-  if (user.otpExpiry) {
-    const sentAt = user.otpExpiry.getTime() - OTP_TTL_MS;
-    const waitMs = OTP_RESEND_COOLDOWN_MS - (Date.now() - sentAt);
-    if (waitMs > 0) {
-      throw ApiError.badRequest(
-        `Please wait ${Math.ceil(waitMs / 1000)}s before requesting another code.`
-      );
-    }
-  }
+  await assertOtpCooldown(user.otpExpiry);
 
   const otp = generateOtp(6);
   await prisma.user.update({
     where: { id: user.id },
     data: {
-      otpCode: otp,
+      otpCode: hashOtp(otp),
       otpExpiry: new Date(Date.now() + OTP_TTL_MS),
     },
   });
@@ -321,6 +406,53 @@ async function resendOtp({ email }) {
   return payload;
 }
 
+async function resendPhoneOtp({ phone }) {
+  if (env.isProd && !isSmsConfigured()) {
+    throw ApiError.serviceUnavailable(
+      'SMS is not configured. Phone verification is unavailable.',
+      null,
+      'SMS_NOT_CONFIGURED'
+    );
+  }
+  const user = await findUserByPhone(phone, {
+    id: true,
+    name: true,
+    phone: true,
+    isPhoneVerified: true,
+    otpExpiry: true,
+  });
+  if (!user) throw ApiError.notFound('User not found');
+  if (user.isPhoneVerified) throw ApiError.badRequest('Phone already verified');
+
+  await assertOtpCooldown(user.otpExpiry);
+
+  const otp = generateOtp(6);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      otpCode: hashOtp(otp),
+      otpExpiry: new Date(Date.now() + OTP_TTL_MS),
+    },
+  });
+
+  const sms = await sendPhoneOtpSms({ phone: user.phone, otp, name: user.name });
+  if (!sms.success && (env.isDev || env.isTest || !sms.configured)) {
+    logger.info(`[DEV PHONE OTP] ****${String(user.phone).slice(-4)} => ${otp}`);
+  }
+
+  const payload = {
+    phone: user.phone,
+    smsConfigured: sms.configured,
+    message: sms.success
+      ? 'OTP resent successfully'
+      : sms.configured
+        ? 'OTP generated but SMS failed. Try again shortly.'
+        : 'OTP generated. SMS not configured — check server log in non-production.',
+  };
+  if ((env.isDev || env.isTest) && !sms.success) payload.devOtp = otp;
+  return payload;
+}
+
 async function login({ email, phone, password }) {
   const select = {
     id: true,
@@ -330,8 +462,10 @@ async function login({ email, phone, password }) {
     googleId: true,
     passwordHash: true,
     isEmailVerified: true,
+    isPhoneVerified: true,
     roleId: true,
     refreshTokenHash: true,
+    tokenVersion: true,
     status: true,
     lastLogin: true,
     avatar: true,
@@ -364,6 +498,9 @@ async function login({ email, phone, password }) {
       { field: 'email', code: 'EMAIL_UNVERIFIED', message: 'Verify your email before signing in' },
     ]);
   }
+  // Phone-only: allow login even if unverified so legacy accounts are not locked out.
+  // COD/checkout still requires isPhoneVerified (order middleware + storefront gate).
+  // New phone registrations do not receive tokens until /auth/verify-phone succeeds.
 
   return issueCustomerTokens(user);
 }
@@ -446,6 +583,7 @@ async function refresh(refreshToken) {
       phone: true,
       passwordHash: true,
       isEmailVerified: true,
+      isPhoneVerified: true,
       roleId: true,
       refreshTokenHash: true,
       tokenVersion: true,
@@ -578,7 +716,9 @@ async function getMe(userId) {
 module.exports = {
   register,
   verifyEmail,
+  verifyPhone,
   resendOtp,
+  resendPhoneOtp,
   login,
   googleLogin,
   refresh,

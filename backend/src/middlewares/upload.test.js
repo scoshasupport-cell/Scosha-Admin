@@ -5,9 +5,14 @@ const { fileFilter, sanitizePublicId } = require('./upload');
 
 test('public ids drop characters outside the safe set', () => {
   const id = sanitizePublicId('coat&winter?.png');
-  assert.match(id, /^\d+-coat-winter-$/);
+  assert.match(id, /^\d+-coat-winter-[a-z0-9]+$/);
   assert.equal(id.includes('&'), false);
   assert.equal(id.includes('?'), false);
+});
+
+test('public ids stay short even with long original names', () => {
+  const id = sanitizePublicId(`${'WhatsApp-Image-'.repeat(20)}.jpg`);
+  assert.ok(id.length <= 80, `expected short public id, got length ${id.length}`);
 });
 
 test('file filter rejects unsupported MIME types', () => {

@@ -123,26 +123,36 @@ async function seedRoles(permissions) {
 
 async function seedSuperAdmin(superAdminRole) {
   const email = 'admin@scosha.com';
-  const passwordHash = await bcrypt.hash('Admin@123', env.BCRYPT_SALT_ROUNDS);
+  // Never reset an existing production admin password on re-seed (BUG-002).
+  const existing = await prisma.admin.findUnique({ where: { email } });
+  if (existing) {
+    return prisma.admin.update({
+      where: { email },
+      data: {
+        name: existing.name || 'Super Admin',
+        roleId: superAdminRole.id,
+        status: 'active',
+      },
+    });
+  }
 
-  const admin = await prisma.admin.upsert({
-    where: { email },
-    create: {
+  const bootstrapPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@123';
+  if (env.isProd && !process.env.SEED_ADMIN_PASSWORD) {
+    logger.warn(
+      'Creating first admin with default SEED password — set SEED_ADMIN_PASSWORD and change immediately'
+    );
+  }
+  const passwordHash = await bcrypt.hash(bootstrapPassword, env.BCRYPT_SALT_ROUNDS);
+
+  return prisma.admin.create({
+    data: {
       name: 'Super Admin',
       email,
       passwordHash,
       roleId: superAdminRole.id,
       status: 'active',
     },
-    update: {
-      name: 'Super Admin',
-      passwordHash,
-      roleId: superAdminRole.id,
-      status: 'active',
-    },
   });
-
-  return admin;
 }
 
 async function seedSettings() {

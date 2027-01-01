@@ -2,7 +2,7 @@ const categoryRepository = require('../repositories/category.repository');
 const { ApiError } = require('../utils/ApiError');
 const { slugify } = require('../utils/slugify');
 const { getPagination, paginatedResponse, getSort } = require('../utils/pagination');
-const { parseId } = require('../utils/prismaHelpers');
+const { parseId, withLegacyId } = require('../utils/prismaHelpers');
 
 function flattenSeo(payload = {}) {
   const data = { ...payload };
@@ -86,7 +86,7 @@ async function list(query = {}, { publicOnly = false } = {}) {
     categoryRepository.count(filter),
   ]);
 
-  return paginatedResponse(data, total, page, limit);
+  return paginatedResponse(data.map(withLegacyId), total, page, limit);
 }
 
 async function getTree({ publicOnly = true } = {}) {

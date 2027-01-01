@@ -11,6 +11,22 @@ async function startServer() {
       logger.info(`SCOSHA API listening on port ${env.PORT} [${env.NODE_ENV}]`);
       logger.info(`Health: http://localhost:${env.PORT}/api/v1/health`);
       logger.info(`Docs:   http://localhost:${env.PORT}/api/docs`);
+      try {
+        const { startOrganicPostScheduler } = require('./jobs/organicPostScheduler');
+        startOrganicPostScheduler();
+      } catch (err) {
+        logger.warn('organicPostScheduler failed to start', {
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+      try {
+        const { startCatalogPendingSyncScheduler } = require('./jobs/catalogPendingSyncScheduler');
+        startCatalogPendingSyncScheduler();
+      } catch (err) {
+        logger.warn('catalogPendingSyncScheduler failed to start', {
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
     });
 
     const shutdown = async (signal) => {

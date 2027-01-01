@@ -118,7 +118,38 @@ async function refresh(refreshToken) {
   const match = await compareToken(refreshToken, admin.refreshTokenHash);
   if (!match) throw ApiError.unauthorized('Refresh token revoked');
 
-  return issueAdminTokens(admin, { expectedRefreshHash: admin.refreshTokenHash });
+  // Keep the current refresh token so a missed Set-Cookie cannot revoke the session.
+  return issueAdminAccessToken(admin, refreshToken);
+}
+
+async function issueAdminAccessToken(admin, refreshToken) {
+  const adminId = Number(admin.id);
+  let tokenVersion = admin.tokenVersion;
+  if (tokenVersion == null) {
+    const row = await prisma.admin.findUnique({
+      where: { id: adminId },
+      select: { tokenVersion: true },
+    });
+    if (!row) throw ApiError.unauthorized('Admin not found');
+    tokenVersion = row.tokenVersion;
+  }
+  const mapped = mapAdminRole(admin);
+  const payload = {
+    id: String(adminId),
+    email: admin.email,
+    role: mapped.roleId?.name || 'admin',
+    tv: tokenVersion,
+  };
+  const accessToken = generateAccessToken(payload, 'admin');
+  await prisma.admin.update({
+    where: { id: adminId },
+    data: { lastLogin: new Date() },
+  });
+  return {
+    accessToken,
+    refreshToken,
+    admin: sanitizeAdmin(mapAdminRole(admin)),
+  };
 }
 
 async function logout(adminId) {

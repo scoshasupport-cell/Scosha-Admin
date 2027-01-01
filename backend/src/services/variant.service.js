@@ -99,7 +99,7 @@ async function create(productId, payload) {
     })
   );
 
-  return variantRepository.create({
+  const created = await variantRepository.create({
     productId: parseId(productId),
     colorName: normalized.colorName || 'Default',
     colorHex: normalized.colorHex || null,
@@ -114,6 +114,13 @@ async function create(productId, payload) {
     images: normalized.images || [],
     status: normalized.status || 'active',
   });
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(productId, 'variant_created');
+  } catch {
+    /* non-blocking */
+  }
+  return created;
 }
 
 async function update(productId, variantId, payload) {
@@ -138,7 +145,14 @@ async function update(productId, variantId, payload) {
     data.sku = await ensureUniqueSku(skuBase, variantId);
   }
 
-  return variantRepository.updateById(variantId, data);
+  const updated = await variantRepository.updateById(variantId, data);
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(productId, 'variant_updated');
+  } catch {
+    /* non-blocking */
+  }
+  return updated;
 }
 
 /** Admin restock / set absolute stock on a variant (by variant id alone). */
@@ -161,6 +175,12 @@ async function setStock(variantId, stock, { adminId, note } = {}) {
       stockBefore: before,
       stockAfter: next,
     });
+  }
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(variant.productId, 'inventory_set');
+  } catch {
+    /* non-blocking */
   }
   return updated;
 }
@@ -185,6 +205,12 @@ async function adjustStock(variantId, delta, { adminId, note } = {}) {
       stockAfter: next,
     });
   }
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(variant.productId, 'inventory_adjust');
+  } catch {
+    /* non-blocking */
+  }
   return updated;
 }
 
@@ -194,7 +220,14 @@ async function remove(productId, variantId) {
   if (!variant || variant.productId !== parseId(productId)) {
     throw ApiError.notFound('Variant not found for this product');
   }
-  return variantRepository.updateById(variantId, { status: 'inactive' });
+  const updated = await variantRepository.updateById(variantId, { status: 'inactive' });
+  try {
+    const { scheduleMarkPending } = require('./meta/metaSync.service');
+    scheduleMarkPending(productId, 'variant_inactive');
+  } catch {
+    /* non-blocking */
+  }
+  return updated;
 }
 
 async function hardDelete(productId, variantId) {

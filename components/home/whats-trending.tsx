@@ -5,32 +5,32 @@ import { CATEGORY_ROUTES } from "@/lib/category-routes"
 /** Images from /public/whatstrending — filename maps to tag */
 const TRENDS = [
   {
-    tag: "#StreetStyle",
+    tag: "StreetStyle",
     image: "/whatstrending/streetstyle.jpeg",
     href: CATEGORY_ROUTES.men.href,
   },
   {
-    tag: "#WinterEdit",
+    tag: "WinterEdit",
     image: "/whatstrending/winteredit.jpeg",
     href: CATEGORY_ROUTES.women.href,
   },
   {
-    tag: "#HomeLuxe",
+    tag: "HomeLuxe",
     image: "/whatstrending/homeluxe.jpeg",
     href: CATEGORY_ROUTES.home.href,
   },
   {
-    tag: "#QuietLuxury",
+    tag: "QuietLuxury",
     image: "/whatstrending/Quietluxury.jpeg",
     href: CATEGORY_ROUTES.women.href,
   },
   {
-    tag: "#CurtainEdit",
+    tag: "CurtainEdit",
     image: "/whatstrending/CurtainEdiy.jpeg",
     href: CATEGORY_ROUTES.home.href,
   },
   {
-    tag: "#Essentials",
+    tag: "Essentials",
     image: "/whatstrending/Essentials.jpeg",
     href: CATEGORY_ROUTES.bags.href,
   },

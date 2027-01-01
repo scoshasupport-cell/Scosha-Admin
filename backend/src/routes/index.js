@@ -23,6 +23,7 @@ const newsletterRoutes = require('./newsletter.routes');
 const sizeChartRoutes = require('./sizeChart.routes');
 const aiAssistantRoutes = require('./aiAssistant.routes');
 const vipRoutes = require('./vip.routes');
+const metaRoutes = require('./meta.routes');
 const adminRoutes = require('./admin');
 
 const router = express.Router();
@@ -30,6 +31,7 @@ const router = express.Router();
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/vip', vipRoutes);
+router.use('/meta', metaRoutes);
 router.use('/products', productRoutes);
 router.use('/size-charts', sizeChartRoutes);
 router.use('/ai-assistant', aiAssistantRoutes);

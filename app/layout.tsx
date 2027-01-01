@@ -4,6 +4,7 @@ import { Inter, Playfair_Display } from 'next/font/google'
 import './globals.css'
 import { SiteChrome } from '@/components/site/site-chrome'
 import { AppProviders } from '@/components/providers'
+import { MetaPixel } from '@/components/meta/meta-pixel'
 
 const inter = Inter({
   subsets: ['latin'],
@@ -54,6 +55,7 @@ export default function RootLayout({
         <AppProviders>
           <SiteChrome>{children}</SiteChrome>
         </AppProviders>
+        <MetaPixel />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

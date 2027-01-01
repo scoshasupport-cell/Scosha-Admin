@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { useDropzone } from 'react-dropzone';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import toast from 'react-hot-toast';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { getErrorMessage, idOf } from '@/lib/utils';
-import type { ApiResponse, Brand, Category, Product, Variant } from '@/types';
+import { cn, getErrorMessage, idOf } from '@/lib/utils';
+import type { ApiResponse, Brand, Category, MediaAsset, Product, Variant } from '@/types';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -71,10 +72,66 @@ export function ProductFormPage() {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { status: 'draft', featured: false, trending: false, newArrival: false, bestSeller: false, vipEarlyAccess: false },
+  });
+
+  const imagesText = watch('images') || '';
+  const imageUrls = useMemo(
+    () =>
+      imagesText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [imagesText]
+  );
+
+  const setImageUrls = useCallback(
+    (urls: string[]) => {
+      setValue('images', urls.join('\n'), { shouldDirty: true, shouldValidate: true });
+    },
+    [setValue]
+  );
+
+  const uploadImages = useMutation({
+    mutationFn: async (files: File[]) => {
+      const form = new FormData();
+      files.forEach((file) => form.append('files', file));
+      form.append('folder', 'products');
+      const res = await api.post<ApiResponse<MediaAsset[]>>('/admin/media/upload', form);
+      return res.data?.data || [];
+    },
+    onSuccess: (assets) => {
+      const urls = assets.map((a) => a.url).filter(Boolean);
+      if (!urls.length) {
+        toast.error('Upload succeeded but no image URL returned');
+        return;
+      }
+      setImageUrls([...imageUrls, ...urls]);
+      toast.success(urls.length === 1 ? 'Image uploaded to Cloudinary' : `${urls.length} images uploaded to Cloudinary`);
+      qc.invalidateQueries({ queryKey: ['media'] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const onDropImages = useCallback(
+    (accepted: File[]) => {
+      if (!accepted.length) return;
+      uploadImages.mutate(accepted);
+    },
+    [uploadImages]
+  );
+
+  const { getRootProps, getInputProps, isDragActive, open: openFilePicker } = useDropzone({
+    onDrop: onDropImages,
+    accept: { 'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif'] },
+    multiple: true,
+    noClick: true,
+    disabled: uploadImages.isPending,
   });
 
   useEffect(() => {
@@ -103,16 +160,45 @@ export function ProductFormPage() {
 
   const save = useMutation({
     mutationFn: async (values: FormValues) => {
+      const brandId = Number(values.brandId);
+      const categoryId = Number(values.categoryId);
+      if (!Number.isInteger(brandId) || brandId <= 0) {
+        throw new Error('Select a brand');
+      }
+      if (!Number.isInteger(categoryId) || categoryId <= 0) {
+        throw new Error('Select a category');
+      }
+
+      const subRaw = String(values.subCategoryId || '').trim();
+      const subNum = subRaw ? Number(subRaw) : null;
+      const subCategoryId =
+        subNum != null && Number.isInteger(subNum) && subNum > 0 ? subNum : null;
+
       const payload = {
-        ...values,
-        subCategoryId: values.subCategoryId || null,
-        comparePrice: values.comparePrice || null,
+        name: values.name.trim(),
+        slug: values.slug?.trim() || undefined,
+        description: values.description || undefined,
+        brandId,
+        categoryId,
+        subCategoryId,
+        basePrice: Number(values.basePrice),
+        comparePrice:
+          values.comparePrice == null || Number.isNaN(Number(values.comparePrice))
+            ? null
+            : Number(values.comparePrice),
         images: values.images
           ? values.images.split('\n').map((s) => s.trim()).filter(Boolean)
           : [],
         tags: values.tags
           ? values.tags.split(',').map((s) => s.trim()).filter(Boolean)
           : [],
+        status: values.status,
+        featured: !!values.featured,
+        trending: !!values.trending,
+        newArrival: !!values.newArrival,
+        bestSeller: !!values.bestSeller,
+        vipEarlyAccess: !!values.vipEarlyAccess,
+        badge: values.badge?.trim() || null,
       };
       if (isNew) return api.post('/admin/products', payload);
       return api.patch(`/admin/products/${id}`, payload);
@@ -120,7 +206,7 @@ export function ProductFormPage() {
     onSuccess: (res) => {
       toast.success(isNew ? 'Product created' : 'Product updated');
       qc.invalidateQueries({ queryKey: ['products'] });
-      const newId = (res.data as ApiResponse<Product>)?.data?._id;
+      const newId = idOf((res.data as ApiResponse<Product>)?.data);
       if (isNew && newId) navigate(`/products/${newId}`, { replace: true });
       else if (!isNew) productQ.refetch();
     },
@@ -192,9 +278,54 @@ export function ProductFormPage() {
                 <Label>Description</Label>
                 <Textarea {...register('description')} rows={5} />
               </div>
-              <div>
-                <Label>Images (one URL per line)</Label>
-                <Textarea {...register('images')} rows={3} />
+              <div className="space-y-3">
+                <Label>Images</Label>
+                <div
+                  {...getRootProps()}
+                  className={cn(
+                    'rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 px-4 py-5 text-center transition',
+                    isDragActive && 'border-brand bg-brand-light/40',
+                    uploadImages.isPending && 'opacity-60'
+                  )}
+                >
+                  <input {...getInputProps()} />
+                  <Upload className="mx-auto mb-2 h-7 w-7 text-gray-400" />
+                  <p className="text-sm font-medium text-gray-700">
+                    {uploadImages.isPending ? 'Uploading to Cloudinary…' : 'Upload from your PC'}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">JPG, PNG, WEBP, GIF · drag & drop or choose files</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    loading={uploadImages.isPending}
+                    onClick={openFilePicker}
+                  >
+                    Choose images
+                  </Button>
+                </div>
+                {imageUrls.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {imageUrls.map((url) => (
+                      <div key={url} className="group relative overflow-hidden rounded-lg border bg-white">
+                        <img src={url} alt="" className="h-24 w-full object-cover" />
+                        <button
+                          type="button"
+                          className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white opacity-0 transition group-hover:opacity-100"
+                          onClick={() => setImageUrls(imageUrls.filter((u) => u !== url))}
+                          aria-label="Remove image"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div>
+                  <Label className="text-xs text-gray-500">Or paste image URLs (one per line)</Label>
+                  <Textarea {...register('images')} rows={3} placeholder="https://…" className="mt-1" />
+                </div>
               </div>
               <div>
                 <Label>Tags (comma separated)</Label>
@@ -225,8 +356,10 @@ export function ProductFormPage() {
                   </Button>
                 </div>
                 <div className="divide-y rounded-lg border">
-                  {(variantsQ.data?.data || []).map((v) => (
-                    <div key={v._id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
+                  {(variantsQ.data?.data || []).map((v) => {
+                    const vid = idOf(v);
+                    return (
+                    <div key={vid || v.sku} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
                       <div>
                         <span className="font-medium">{v.color?.name}</span> / {v.size}
                         <span className="ml-2 text-gray-500">SKU: {v.sku || '—'}</span>
@@ -240,8 +373,8 @@ export function ProductFormPage() {
                           min={0}
                           className="w-24"
                           defaultValue={v.stock ?? 0}
-                          key={`${v._id}-${v.stock}`}
-                          id={`stock-${v._id}`}
+                          key={`${vid}-${v.stock}`}
+                          id={`stock-${vid}`}
                         />
                         <Button
                           type="button"
@@ -249,19 +382,20 @@ export function ProductFormPage() {
                           variant="outline"
                           loading={updateVariantStock.isPending}
                           onClick={() => {
-                            const el = document.getElementById(`stock-${v._id}`) as HTMLInputElement | null;
+                            const el = document.getElementById(`stock-${vid}`) as HTMLInputElement | null;
                             const stock = Math.max(0, Math.floor(Number(el?.value || 0)));
-                            updateVariantStock.mutate({ variantId: v._id, stock });
+                            updateVariantStock.mutate({ variantId: vid, stock });
                           }}
                         >
                           Save stock
                         </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => deleteVariant.mutate(v._id)}>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => deleteVariant.mutate(vid)}>
                           <Trash2 className="h-4 w-4 text-red-500" />
                         </Button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                   {!variantsQ.isLoading && !(variantsQ.data?.data || []).length && (
                     <p className="px-3 py-6 text-center text-sm text-gray-500">No variants yet</p>
                   )}
@@ -281,9 +415,14 @@ export function ProductFormPage() {
                 <Label>Brand</Label>
                 <Select {...register('brandId')}>
                   <option value="">Select brand</option>
-                  {(brandsQ.data?.data || []).map((b) => (
-                    <option key={b._id} value={b._id}>{b.name}</option>
-                  ))}
+                  {(brandsQ.data?.data || []).map((b) => {
+                    const bid = idOf(b);
+                    return (
+                      <option key={bid} value={bid}>
+                        {b.name}
+                      </option>
+                    );
+                  })}
                 </Select>
                 {errors.brandId && <p className="mt-1 text-xs text-red-600">{errors.brandId.message}</p>}
               </div>
@@ -291,15 +430,39 @@ export function ProductFormPage() {
                 <Label>Category</Label>
                 <Select {...register('categoryId')}>
                   <option value="">Select category</option>
-                  {(categoriesQ.data?.data || []).map((c) => (
-                    <option key={c._id} value={c._id}>{c.name}</option>
-                  ))}
+                  {(categoriesQ.data?.data || [])
+                    .filter((c) => !c.parentId)
+                    .map((c) => {
+                      const cid = idOf(c);
+                      return (
+                        <option key={cid} value={cid}>
+                          {c.name}
+                        </option>
+                      );
+                    })}
                 </Select>
                 {errors.categoryId && <p className="mt-1 text-xs text-red-600">{errors.categoryId.message}</p>}
               </div>
               <div>
-                <Label>Subcategory ID (optional)</Label>
-                <Input {...register('subCategoryId')} />
+                <Label>Subcategory (optional)</Label>
+                <Select {...register('subCategoryId')}>
+                  <option value="">None</option>
+                  {(categoriesQ.data?.data || [])
+                    .filter((c) => {
+                      if (!c.parentId) return false;
+                      const selected = watch('categoryId');
+                      if (!selected) return true;
+                      return String(c.parentId) === String(selected);
+                    })
+                    .map((c) => {
+                      const cid = idOf(c);
+                      return (
+                        <option key={cid} value={cid}>
+                          {c.name}
+                        </option>
+                      );
+                    })}
+                </Select>
               </div>
               <div>
                 <Label>Status</Label>

@@ -246,19 +246,24 @@ export function useHomeRails() {
   return useQuery({
     queryKey: ["home-rails"],
     queryFn: async () => {
-      const [featuredRes, newestRes, dealsRes] = await Promise.all([
-        api.get<ApiProduct[]>(`/products${toQuery({ limit: 48, sort: "popular" })}`),
-        api.get<ApiProduct[]>(
-          `/products${toQuery({ limit: 48, sort: "newest", newArrival: "true" })}`,
-        ),
-        api.get<ApiProduct[]>(`/products${toQuery({ limit: 48, sort: "price_asc" })}`),
-      ])
-      return {
-        featured: mapApiProducts(unwrapList<ApiProduct>(featuredRes.data)),
-        newest: mapApiProducts(unwrapList<ApiProduct>(newestRes.data)),
-        deals: mapApiProducts(unwrapList<ApiProduct>(dealsRes.data)),
-        source: "api" as const,
+      const load = async (params: Record<string, unknown>) => {
+        const inStockRes = await api.get<ApiProduct[]>(
+          `/products${toQuery({ limit: 48, inStock: "true", ...params })}`,
+        )
+        let list = unwrapList<ApiProduct>(inStockRes.data)
+        if (!list.length) {
+          const anyRes = await api.get<ApiProduct[]>(`/products${toQuery({ limit: 48, ...params })}`)
+          list = unwrapList<ApiProduct>(anyRes.data)
+        }
+        return mapApiProducts(list)
       }
+      const [featured, newest, deals] = await Promise.all([
+        load({ sort: "popular" }),
+        // Newest by createdAt — do not require newArrival flag (admin creates often omit it).
+        load({ sort: "newest" }),
+        load({ sort: "price_asc" }),
+      ])
+      return { featured, newest, deals, source: "api" as const }
     },
     staleTime: 60_000,
     retry: 0,

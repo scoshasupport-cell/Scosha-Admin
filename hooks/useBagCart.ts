@@ -15,6 +15,7 @@ import {
 import type { CartLine, Product } from "@/types/ecommerce"
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from "@/lib/commerce"
 import { useHasMounted } from "@/hooks/useHasMounted"
+import { trackAddToCart } from "@/lib/meta-pixel"
 
 /**
  * Hybrid bag: prefer the API cart; fall back to local Zustand only if the API is down.
@@ -80,8 +81,18 @@ export function useBagCart() {
         toast.error(stock <= 0 ? "That size is out of stock" : `Only ${stock} left in stock`)
         return
       }
+      const fireAddToCart = () => {
+        trackAddToCart({
+          productId: product.id,
+          contentName: product.title,
+          value: (variant?.price ?? product.price) * qty,
+          currency: product.currency || "USD",
+          quantity: qty,
+        })
+      }
       try {
         await apiCart.addItem.mutateAsync({ variantId, quantity: qty })
+        fireAddToCart()
         local.openCart()
         toast.success("Added to bag")
       } catch (err) {
@@ -106,7 +117,9 @@ export function useBagCart() {
             handle: product.handle,
             size: opts?.size,
             color: opts?.color,
+            sku: variant?.sku,
           })
+          fireAddToCart()
           toast.success("Added to bag (offline)")
           return
         }

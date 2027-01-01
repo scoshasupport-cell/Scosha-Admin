@@ -32,6 +32,31 @@ async function refreshSession(): Promise<boolean> {
   }
 }
 
+export async function ensureAdminSession(): Promise<boolean> {
+  refreshing = refreshing ?? refreshSession().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+export function startAdminSessionKeepAlive() {
+  const refreshIfLoggedIn = () => {
+    if (!useAuthStore.getState().admin) return;
+    void ensureAdminSession();
+  };
+  const intervalId = window.setInterval(refreshIfLoggedIn, 8 * 60 * 1000);
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') refreshIfLoggedIn();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', refreshIfLoggedIn);
+  return () => {
+    window.clearInterval(intervalId);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('focus', refreshIfLoggedIn);
+  };
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {

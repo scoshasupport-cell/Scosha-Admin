@@ -1,6 +1,16 @@
 const { z } = require('zod');
 
-const objectId = z.coerce.number().int().positive('Invalid id');
+const objectId = z.preprocess((value) => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  if (typeof value === 'string' && value.trim() === '') return undefined;
+  return value;
+}, z.coerce.number().int().positive('Invalid id'));
+
+const optionalObjectId = z.preprocess((value) => {
+  if (value === '' || value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  return value;
+}, z.coerce.number().int().positive('Invalid id').nullable());
 
 const seoSchema = z
   .object({
@@ -40,6 +50,7 @@ const slugParams = z.object({ slug: z.string().min(1) });
 
 module.exports = {
   objectId,
+  optionalObjectId,
   seoSchema,
   paginationQuery,
   createBrandSchema,

@@ -1,8 +1,10 @@
 const express = require('express');
 const productController = require('../../controllers/product.controller');
+const productBulkImportController = require('../../controllers/productBulkImport.controller');
 const variantController = require('../../controllers/variant.controller');
 const { validate, validateRequest } = require('../../middlewares/validate');
 const { authenticateAdmin, requirePermission } = require('../../middlewares/auth');
+const { uploadBulkZip } = require('../../middlewares/upload');
 const {
   createProductSchema,
   updateProductSchema,
@@ -33,6 +35,19 @@ router.use(authenticateAdmin);
 
 router.get('/', requirePermission('products', 'read'), validate(productQuery, 'query'), productController.listAdmin);
 router.post('/', requirePermission('products', 'create'), validate(createProductSchema), productController.create);
+
+// Bulk ZIP import (must be defined before /:id)
+router.get(
+  '/bulk-import/template',
+  requirePermission('products', 'read'),
+  productBulkImportController.downloadTemplate
+);
+router.post(
+  '/bulk-import',
+  requirePermission('products', 'create'),
+  uploadBulkZip,
+  productBulkImportController.importZip
+);
 
 router.get('/:id', requirePermission('products', 'read'), validate(idParams, 'params'), productController.getById);
 router.patch('/:id', requirePermission('products', 'update'), validateRequest({ params: idParams, body: updateProductSchema }), productController.update);

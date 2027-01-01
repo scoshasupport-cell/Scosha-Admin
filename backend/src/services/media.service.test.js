@@ -28,7 +28,10 @@ test('uploadMany does not leave a media row when the database write fails', asyn
     throw new Error('db down');
   };
   try {
-    await assert.rejects(() => mediaService.uploadMany([uploaded], { uploadedBy: 9 }), /db down/);
+    await assert.rejects(
+      () => mediaService.uploadMany([uploaded], { uploadedBy: 9 }),
+      /Image upload failed|db down/
+    );
   } finally {
     mediaRepository.createMany = original;
   }

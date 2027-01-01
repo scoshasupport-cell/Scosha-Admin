@@ -14,6 +14,7 @@ export interface ProductVariant {
   size?: string
   colorName?: string
   shadeHex?: string
+  sku?: string
   inStock: boolean
   stock?: number
   price: number
@@ -86,6 +87,8 @@ export interface CartLine {
   handle: string
   size?: string
   color?: string
+  /** Meta catalog retailer id when known (sku) */
+  sku?: string
 }
 
 export interface Currency {

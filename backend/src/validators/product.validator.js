@@ -1,18 +1,28 @@
 const { z } = require('zod');
-const { objectId, seoSchema, paginationQuery, idParams, slugParams } = require('./brand.validator');
+const {
+  objectId,
+  optionalObjectId,
+  seoSchema,
+  paginationQuery,
+  idParams,
+  slugParams,
+} = require('./brand.validator');
 
 const createProductSchema = z.object({
   name: z.string().min(1),
-  slug: z.string().optional(),
-  description: z.string().optional(),
+  slug: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  description: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   details: z.array(z.string()).optional(),
   specs: z.record(z.string()).optional(),
   brandId: objectId,
   categoryId: objectId,
-  subCategoryId: objectId.optional().nullable(),
+  subCategoryId: optionalObjectId.optional(),
   collectionIds: z.array(objectId).optional(),
   basePrice: z.coerce.number().min(0),
-  comparePrice: z.coerce.number().min(0).optional().nullable(),
+  comparePrice: z.preprocess(
+    (v) => (v === '' || v === undefined ? null : v),
+    z.coerce.number().min(0).nullable()
+  ),
   images: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
   status: z.enum(['draft', 'active', 'archived']).optional(),
@@ -24,7 +34,7 @@ const createProductSchema = z.object({
   relatedProductIds: z.array(objectId).optional(),
   seo: seoSchema,
   weight: z.coerce.number().optional(),
-  badge: z.string().optional().nullable(),
+  badge: z.preprocess((v) => (v === '' ? null : v), z.string().nullable().optional()),
 });
 
 const updateProductSchema = createProductSchema.partial();

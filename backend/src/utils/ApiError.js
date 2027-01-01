@@ -6,6 +6,7 @@ const DEFAULT_CODES = Object.freeze({
   409: 'CONFLICT',
   429: 'RATE_LIMITED',
   500: 'INTERNAL_ERROR',
+  503: 'SERVICE_UNAVAILABLE',
 });
 
 class ApiError extends Error {
@@ -56,6 +57,10 @@ class ApiError extends Error {
 
   static tooManyRequests(message = 'Too many requests') {
     return new ApiError(429, message);
+  }
+
+  static serviceUnavailable(message = 'Service unavailable', errors = null, code = null) {
+    return new ApiError(503, message, errors, code || 'SERVICE_UNAVAILABLE');
   }
 
   static internal(message = 'Internal server error') {

@@ -43,6 +43,10 @@ const otpLimiter = rateLimit({
     if (email && typeof email === 'string') {
       return `otp:${email.toLowerCase().trim()}`;
     }
+    const phone = req.body?.phone;
+    if (phone && typeof phone === 'string') {
+      return `otp:phone:${phone.replace(/\D/g, '')}`;
+    }
     return req.ip || req.socket?.remoteAddress || 'unknown';
   },
   message: limitMessage('Too many OTP requests, please try again later'),
@@ -71,10 +75,19 @@ const aiAssistantLimiter = rateLimit({
   message: limitMessage('Too many AI scan requests, please try again later'),
 });
 
+const metaFeedLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.META_FEED_RATE_LIMIT_MAX || 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: limitMessage('Too many product feed requests, please try again later'),
+});
+
 module.exports = {
   generalLimiter,
   authLimiter,
   otpLimiter,
   vipCheckLimiter,
   aiAssistantLimiter,
+  metaFeedLimiter,
 };

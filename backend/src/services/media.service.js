@@ -38,6 +38,41 @@ function mapCloudinaryResult(result, file, meta) {
   };
 }
 
+function toMediaRow(fields) {
+  const row = {
+    url: fields.url,
+    publicId: fields.publicId || null,
+    folder: fields.folder || null,
+    resourceType: fields.resourceType || 'image',
+    width: Number.isFinite(fields.width) ? Math.trunc(fields.width) : null,
+    height: Number.isFinite(fields.height) ? Math.trunc(fields.height) : null,
+    format: fields.format || null,
+    size: Number.isFinite(fields.size) ? Math.trunc(fields.size) : null,
+    uploadedBy: fields.uploadedBy != null ? parseId(fields.uploadedBy) : null,
+    uploadedByModel: fields.uploadedByModel || null,
+  };
+  if (!row.url) throw ApiError.badRequest('Upload did not return an image URL');
+  return row;
+}
+
+function mapUploadFailure(error) {
+  if (error instanceof ApiError) return error;
+  const msg = String(error?.message || error || 'Upload failed');
+  if (error?.http_code === 401 || /invalid.*(api|credential|signature)/i.test(msg)) {
+    return ApiError.internal('Cloudinary credentials are invalid or missing on the server');
+  }
+  if (error?.http_code === 400 || /file size|too large|invalid image/i.test(msg)) {
+    return ApiError.badRequest(msg);
+  }
+  if (error?.code === 'P2000' || /too long for the column/i.test(msg)) {
+    return ApiError.badRequest('Image URL is too long to store. Try a shorter filename or re-upload.');
+  }
+  if (/cloudinary|upload/i.test(msg) && msg.length < 180) {
+    return ApiError.badRequest(msg);
+  }
+  return ApiError.internal('Image upload failed. Please try again or paste an image URL.');
+}
+
 async function resolveUpload(file, folder) {
   if (file.path && (file.filename || file.public_id)) {
     return {
@@ -66,19 +101,23 @@ async function resolveUpload(file, folder) {
         size: file.size,
       };
     }
-    const result = await uploadBuffer(file.buffer, {
-      folder: `${env.CLOUDINARY_FOLDER}/${folder}`.replace(/\/+/g, '/'),
-    });
-    return {
-      url: result.secure_url,
-      publicId: result.public_id,
-      folder: result.folder,
-      resourceType: result.resource_type,
-      width: result.width,
-      height: result.height,
-      format: result.format,
-      size: result.bytes,
-    };
+    try {
+      const result = await uploadBuffer(file.buffer, {
+        folder: `${env.CLOUDINARY_FOLDER}/${folder}`.replace(/\/+/g, '/'),
+      });
+      return {
+        url: result.secure_url,
+        publicId: result.public_id,
+        folder: result.folder,
+        resourceType: result.resource_type,
+        width: result.width,
+        height: result.height,
+        format: result.format,
+        size: result.bytes,
+      };
+    } catch (error) {
+      throw mapUploadFailure(error);
+    }
   }
 
   throw ApiError.badRequest('Invalid uploaded file');
@@ -105,16 +144,18 @@ async function uploadMany(files = [], { uploadedBy, uploadedByModel = 'Admin', f
   try {
     for (const file of files) {
       const resolved = await resolveUpload(file, folder);
-      docs.push({
-        ...resolved,
-        uploadedBy: parseId(uploadedBy),
-        uploadedByModel,
-      });
+      docs.push(
+        toMediaRow({
+          ...resolved,
+          uploadedBy: parseId(uploadedBy),
+          uploadedByModel,
+        })
+      );
     }
     return await mediaRepository.createMany(docs);
   } catch (error) {
     await Promise.all(docs.map((doc) => destroyUploaded(doc.publicId, doc.resourceType)));
-    throw error;
+    throw mapUploadFailure(error);
   }
 }
 
