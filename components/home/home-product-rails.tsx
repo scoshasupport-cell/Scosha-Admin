@@ -26,6 +26,7 @@ export function HomeProductRails() {
       title: "New Arrivals",
       viewAllHref: "/shop?sort=newest",
       products: (newest.length ? newest : featured).slice(0, 10),
+      autoMs: 3800,
     },
     {
       id: "featured",

@@ -12,6 +12,7 @@ export interface ProductRailData {
   viewAllHref: string
   products: Product[]
   tabs?: string[]
+  autoMs?: number
 }
 
 const AUTO_MS = 3200
@@ -41,9 +42,9 @@ export function ProductRail({ rail }: { rail: ProductRailData }) {
 
   useEffect(() => {
     if (paused || rail.products.length < 3) return
-    const id = window.setInterval(() => scrollBy(1), AUTO_MS)
+    const id = window.setInterval(() => scrollBy(1), rail.autoMs ?? AUTO_MS)
     return () => window.clearInterval(id)
-  }, [paused, rail.products.length, scrollBy])
+  }, [paused, rail.autoMs, rail.products.length, scrollBy])
 
   const title = rail.title.replaceAll("✨", "").trim()
 
