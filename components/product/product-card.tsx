@@ -377,7 +377,7 @@ export function ProductCard({
         </h3>
 
         <div className="mt-2 flex items-baseline gap-2">
-          <Price amount={product.price} className="text-[14px] font-bold text-primary-text" />
+          <Price amount={product.price} className="text-[14px] font-bold text-price" />
           {product.compareAtPrice && product.compareAtPrice > product.price && (
             <Price amount={product.compareAtPrice} className="text-[12px] text-muted line-through" />
           )}
