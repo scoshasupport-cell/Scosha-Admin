@@ -11,13 +11,13 @@ const DRESSES_HREF = `${channelShopHref("women")}&productType=dresses`
 const SLIDES = [
   {
     piece: {
-      src: "/home/dress-edit/the-piece.jpg",
-      alt: "Red ruched halter dress flat lay with accessories",
+      src: "/home/dress-edit/beaded-fringe-mini-dress-mannequin.webp",
+      alt: "Beaded fringe mini dress on mannequin",
       label: "The Piece",
     },
     look: {
-      src: "/home/dress-edit/the-look.jpg",
-      alt: "Model wearing the red backless dress",
+      src: "/home/dress-edit/beaded-fringe-mini-dress-worn.webp",
+      alt: "Model wearing the beaded fringe mini dress",
       label: "The Look",
     },
   },
@@ -86,7 +86,7 @@ export function DressEditSwiper() {
             fill
             loading="lazy"
             sizes="(max-width: 896px) 100vw, 896px"
-            className="pointer-events-none object-cover object-[center_18%]"
+            className="pointer-events-none object-cover object-center sm:object-[center_22%]"
             draggable={false}
           />
 
@@ -101,7 +101,7 @@ export function DressEditSwiper() {
               fill
               loading="lazy"
               sizes="(max-width: 896px) 100vw, 896px"
-              className="pointer-events-none object-cover object-center"
+              className="pointer-events-none object-cover object-center sm:object-[center_42%]"
               draggable={false}
             />
           </div>
