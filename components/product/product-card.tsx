@@ -38,7 +38,7 @@ export function ProductCard({
   compareEnabled?: boolean
   compared?: boolean
   onCompareToggle?: (product: Product) => void
-  /** Homepage rails use category-card proportions; other surfaces keep the default square card. */
+  /** Homepage rails match category-card width and full card height; other surfaces keep the default square card. */
   variant?: "default" | "rail"
 }) {
   const isRail = variant === "rail"
@@ -201,9 +201,14 @@ export function ProductCard({
     <article className={cn("group relative flex min-w-0 flex-col bg-transparent text-left", className)}>
       {/* Image Container */}
       <div
+        data-rail-media={isRail ? "" : undefined}
         className={cn(
           "relative mb-3 w-full overflow-hidden rounded-2xl bg-surface-2 transition-all duration-300 group-hover:shadow-lg group-hover:shadow-brand/10",
-          isRail ? "aspect-[3/4]" : "aspect-square",
+          // Category cards are a 3:4 image plus label and underline. Rail photos
+          // use that full card height so the homepage rails match the strip.
+          isRail
+            ? "pt-[calc(133.333%+42px)] sm:pt-[calc(133.333%+45.5px)]"
+            : "aspect-square",
         )}
       >
         {/* Discount Badge */}
