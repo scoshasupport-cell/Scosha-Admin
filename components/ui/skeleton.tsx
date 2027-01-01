@@ -9,10 +9,16 @@ export function Skeleton({ className }: { className?: string }) {
   )
 }
 
-export function ProductCardSkeleton({ className }: { className?: string }) {
+export function ProductCardSkeleton({
+  className,
+  mediaClassName,
+}: {
+  className?: string
+  mediaClassName?: string
+}) {
   return (
     <div className={cn("flex min-w-0 flex-col", className)} aria-hidden>
-      <Skeleton className="aspect-square w-full rounded-2xl" />
+      <Skeleton className={cn("w-full rounded-2xl", mediaClassName || "aspect-square")} />
       <div className="mt-3 space-y-2">
         <Skeleton className="h-3.5 w-[88%]" />
         <Skeleton className="h-3.5 w-20" />
@@ -24,9 +30,11 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
 export function ProductGridSkeleton({
   count = 8,
   className,
+  mediaClassName,
 }: {
   count?: number
   className?: string
+  mediaClassName?: string
 }) {
   return (
     <div
@@ -38,7 +46,7 @@ export function ProductGridSkeleton({
       aria-label="Loading products"
     >
       {Array.from({ length: count }, (_, i) => (
-        <ProductCardSkeleton key={i} />
+        <ProductCardSkeleton key={i} mediaClassName={mediaClassName} />
       ))}
     </div>
   )

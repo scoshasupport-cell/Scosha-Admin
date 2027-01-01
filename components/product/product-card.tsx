@@ -38,10 +38,15 @@ export function ProductCard({
   compareEnabled?: boolean
   compared?: boolean
   onCompareToggle?: (product: Product) => void
-  /** Homepage rails match category-card width and full card height; other surfaces keep the default square card. */
-  variant?: "default" | "rail"
+  /**
+   * Homepage rails match category-card width and full card height.
+   * Shop/category listing grids keep their current width and use a 5:6 image
+   * so desktop height matches the category card. Other surfaces stay square.
+   */
+  variant?: "default" | "rail" | "listing"
 }) {
   const isRail = variant === "rail"
+  const isListing = variant === "listing"
   const displayColors = visibleProductColors(product.colors)
   const [activeColor, setActiveColor] = useState(displayColors[0]?.name || "")
   const slides = useMemo(() => {
@@ -202,13 +207,18 @@ export function ProductCard({
       {/* Image Container */}
       <div
         data-rail-media={isRail ? "" : undefined}
+        data-listing-media={isListing ? "" : undefined}
         className={cn(
           "relative mb-3 w-full overflow-hidden rounded-2xl bg-surface-2 transition-all duration-300 group-hover:shadow-lg group-hover:shadow-brand/10",
           // Category cards are a 3:4 image plus label and underline. Rail photos
           // use that full card height so the homepage rails match the strip.
+          // Shop listing cards keep their grid width; 5:6 matches category-card
+          // height at desktop (~246×296) and stays proportional elsewhere.
           isRail
             ? "pt-[calc(133.333%+42px)] sm:pt-[calc(133.333%+45.5px)]"
-            : "aspect-square",
+            : isListing
+              ? "aspect-[5/6]"
+              : "aspect-square",
         )}
       >
         {/* Discount Badge */}
