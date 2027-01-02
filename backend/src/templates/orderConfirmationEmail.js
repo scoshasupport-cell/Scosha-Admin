@@ -24,7 +24,7 @@ function esc(value) {
 function orderConfirmationEmail(order, settings = {}) {
   const addr = order.shippingAddress || {};
   const rate = resolveUsdToLbp(settings);
-  const { date, time } = formatOrderDateParts(order.createdAt);
+  const { date, time } = formatOrderDateParts(order.createdAt, settings?.timezone);
   const ref = orderReference(order);
   const customerName = addr.name || order.customerName || 'Customer';
   const storeUrl = process.env.STOREFRONT_URL || process.env.APP_URL || 'https://scosha.com';

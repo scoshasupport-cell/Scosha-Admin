@@ -48,7 +48,7 @@ async function generateInvoicePdf(order, settings = {}) {
     const addr = shipAddr(order);
     const cust = customerBits(order, addr);
     const rate = resolveUsdToLbp(settings);
-    const { date, time } = formatOrderDateParts(order.createdAt);
+    const { date, time } = formatOrderDateParts(order.createdAt, settings?.timezone);
     const ref = orderReference(order);
 
     doc.fontSize(18).font('Helvetica-Bold').text(BRAND, { align: 'left' });
@@ -155,7 +155,7 @@ async function generatePackingSlipPdf(order, settings = {}) {
     const addr = shipAddr(order);
     const cust = customerBits(order, addr);
     const rate = resolveUsdToLbp(settings);
-    const { date, time } = formatOrderDateParts(order.createdAt);
+    const { date, time } = formatOrderDateParts(order.createdAt, settings?.timezone);
     const ref = orderReference(order);
     const orderNo = order.orderNumber || ref;
     const pageW = doc.page.width - doc.page.margins.left - doc.page.margins.right;

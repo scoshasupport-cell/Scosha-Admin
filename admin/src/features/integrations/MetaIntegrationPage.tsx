@@ -11,7 +11,7 @@ import {
   Info,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { getErrorMessage } from "@/lib/utils";
+import { formatDateTime, getErrorMessage } from "@/lib/utils";
 import type { ApiResponse } from "@/types";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -103,11 +103,8 @@ function StatusBadge({ status }: { status: MetaStatus["integration"]["catalogCon
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "Never";
-  try {
-    return new Date(value).toLocaleString();
-  } catch {
-    return value;
-  }
+  const formatted = formatDateTime(value);
+  return formatted === "—" ? value : formatted;
 }
 
 export function MetaIntegrationPage() {

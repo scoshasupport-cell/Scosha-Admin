@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { normalizeInternational } = require('../utils/phone');
+const { isValidIanaTimeZone } = require('../utils/timezone');
 
 const internationalPhone = z
   .string()
@@ -28,7 +29,13 @@ const updateSettingsSchema = z
     phone: z.string().optional().nullable(),
     address: z.string().optional().nullable(),
     currency: z.string().min(1).optional(),
-    timezone: z.string().optional(),
+    timezone: z
+      .string()
+      .trim()
+      .refine((value) => isValidIanaTimeZone(value), {
+        message: 'Timezone must be a valid IANA time zone',
+      })
+      .optional(),
     language: z.string().optional(),
     seo: z
       .object({
@@ -66,7 +73,7 @@ const updateSettingsSchema = z
     lowStockThreshold: z.coerce.number().int().min(0).optional(),
     whatsappAlertsEnabled: z.boolean().optional(),
     whatsappSenderNumber: internationalPhone.optional().or(z.literal('')).nullable(),
-    whatsappAlertNumbers: z.array(internationalPhone).max(20).optional(),
+    whatsappAlertNumbers: z.array(internationalPhone).max(20).optional().nullable(),
     whatsappGroupName: z.string().trim().min(1).max(100).optional(),
   })
   .passthrough();

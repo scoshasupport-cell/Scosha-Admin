@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Controller, useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
+import { setStoreTimezone } from '@/lib/timezone';
 import type { ApiResponse, StoreSettings } from '@/types';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -12,12 +13,14 @@ import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { TimezoneSelect } from '@/components/TimezoneSelect';
 import { WhatsAppAlertsCard } from './WhatsAppAlertsCard';
 
 type FormValues = StoreSettings;
 
 export function SettingsPage() {
-  const { register, handleSubmit, reset } = useForm<FormValues>();
+  const queryClient = useQueryClient();
+  const { register, handleSubmit, reset, control } = useForm<FormValues>();
 
   const settingsQ = useQuery({
     queryKey: ['settings'],
@@ -25,12 +28,19 @@ export function SettingsPage() {
   });
 
   useEffect(() => {
-    if (settingsQ.data?.data) reset(settingsQ.data.data);
+    if (settingsQ.data?.data) {
+      reset(settingsQ.data.data);
+      setStoreTimezone(settingsQ.data.data.timezone);
+    }
   }, [settingsQ.data, reset]);
 
   const save = useMutation({
     mutationFn: async (values: FormValues) => api.put('/admin/settings', values),
-    onSuccess: () => toast.success('Settings saved'),
+    onSuccess: (_data, values) => {
+      setStoreTimezone(values.timezone);
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      toast.success('Settings saved');
+    },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
@@ -50,7 +60,16 @@ export function SettingsPage() {
             <div><Label>Email</Label><Input type="email" {...register('email')} /></div>
             <div><Label>Admin email</Label><Input type="email" {...register('adminEmail')} /></div>
             <div><Label>Phone</Label><Input {...register('phone')} /></div>
-            <div><Label>Timezone</Label><Input {...register('timezone')} /></div>
+            <div>
+              <Label>Timezone</Label>
+              <Controller
+                name="timezone"
+                control={control}
+                render={({ field }) => (
+                  <TimezoneSelect value={field.value} onChange={field.onChange} />
+                )}
+              />
+            </div>
             <div className="sm:col-span-2"><Label>Address</Label><Textarea {...register('address')} /></div>
             <div><Label>Logo URL</Label><Input {...register('logo')} /></div>
             <div><Label>Favicon URL</Label><Input {...register('favicon')} /></div>

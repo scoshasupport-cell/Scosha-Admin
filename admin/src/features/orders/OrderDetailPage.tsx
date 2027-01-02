@@ -3,7 +3,8 @@ import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
-import { downloadBlob, formatCurrency, formatDateTime, getErrorMessage } from '@/lib/utils';
+import { downloadBlob, formatCurrency, formatDateTime, formatStoreDateParts, getErrorMessage } from '@/lib/utils';
+import { useStoreTimezone } from '@/hooks/useStoreTimezone';
 import type { ApiResponse, Order, OrderStatus } from '@/types';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -42,13 +43,7 @@ function formatLbp(usd: number) {
 }
 
 function orderMeta(order: Order) {
-  const created = order.createdAt ? new Date(order.createdAt) : null;
-  const date = created
-    ? created.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' })
-    : '—';
-  const time = created
-    ? created.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
-    : '—';
+  const { date, time } = formatStoreDateParts(order.createdAt);
   const reference = String(order.orderNumber || order.id || order._id || '').replace(/^(AMZ|SCO)-/, '');
   return { date, time, reference };
 }
@@ -56,6 +51,7 @@ function orderMeta(order: Order) {
 export function OrderDetailPage() {
   const { id } = useParams();
   const qc = useQueryClient();
+  useStoreTimezone();
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
   const [tracking, setTracking] = useState('');

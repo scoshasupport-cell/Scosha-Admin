@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuthStore } from '@/lib/auth-store';
 import { startAdminSessionKeepAlive } from '@/lib/api';
+import { useStoreTimezone } from '@/hooks/useStoreTimezone';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 
@@ -9,6 +10,7 @@ export function AdminLayout() {
   const ready = useAuthStore((s) => s.ready);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated());
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  useStoreTimezone();
 
   useEffect(() => {
     if (!isAuthenticated) return undefined;
