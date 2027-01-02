@@ -8,6 +8,18 @@ import { ApiError } from "@/lib/api"
 import { consumeWishlistRedirect } from "@/lib/pending-wishlist"
 import { useAuth } from "@/lib/auth"
 
+function apiErrorCode(err: unknown): string | null {
+  if (!(err instanceof ApiError) || !err.data || typeof err.data !== "object") return null
+  const code = (err.data as { code?: unknown }).code
+  return typeof code === "string" ? code : null
+}
+
+function isAlreadyVerifiedError(err: unknown): boolean {
+  const code = apiErrorCode(err)
+  if (code === "EMAIL_ALREADY_VERIFIED" || code === "PHONE_ALREADY_VERIFIED") return true
+  return err instanceof ApiError && /already verified/i.test(err.message)
+}
+
 function VerifyForm() {
   const router = useRouter()
   const params = useSearchParams()
@@ -18,6 +30,7 @@ function VerifyForm() {
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState(emailFromQuery)
   const [phone, setPhone] = useState(phoneFromQuery)
+  const [alreadyVerifiedMessage, setAlreadyVerifiedMessage] = useState<string | null>(null)
 
   useEffect(() => {
     if (emailFromQuery) setEmail(emailFromQuery)
@@ -31,6 +44,7 @@ function VerifyForm() {
     const fd = new FormData(e.target as HTMLFormElement)
     const otp = String(fd.get("otp") || "")
     setBusy(true)
+    setAlreadyVerifiedMessage(null)
     try {
       if (mode === "phone") {
         await verifyPhone(phone, otp)
@@ -42,7 +56,18 @@ function VerifyForm() {
       const savedNext = consumeWishlistRedirect()
       router.push(savedNext || "/checkout")
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Verification failed")
+      if (isAlreadyVerifiedError(err)) {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : mode === "phone"
+              ? "Phone already verified. Please sign in."
+              : "Email already verified. Please sign in."
+        setAlreadyVerifiedMessage(message)
+        toast.message(message)
+      } else {
+        toast.error(err instanceof ApiError ? err.message : "Verification failed")
+      }
     } finally {
       setBusy(false)
     }
@@ -55,6 +80,17 @@ function VerifyForm() {
       toast.success(res.message || "OTP resent")
       if (res.devOtp) toast.message(`Dev OTP: ${res.devOtp}`)
     } catch (err) {
+      if (isAlreadyVerifiedError(err)) {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : mode === "phone"
+              ? "Phone already verified. Please sign in."
+              : "Email already verified. Please sign in."
+        setAlreadyVerifiedMessage(message)
+        toast.message(message)
+        return
+      }
       toast.error(err instanceof ApiError ? err.message : "Could not resend")
     }
   }
@@ -70,6 +106,16 @@ function VerifyForm() {
             ? "Enter the 6-digit code we sent by SMS."
             : "Enter the 6-digit code we sent to your email."}
         </p>
+        {alreadyVerifiedMessage ? (
+          <div className="rounded-[10px] bg-[#ededed] px-5 py-4 text-sm">
+            <p>{alreadyVerifiedMessage}</p>
+            <p className="mt-2">
+              <Link href="/account" className="underline">
+                Sign in
+              </Link>
+            </p>
+          </div>
+        ) : null}
         {mode === "phone" ? (
           <input
             value={phone}

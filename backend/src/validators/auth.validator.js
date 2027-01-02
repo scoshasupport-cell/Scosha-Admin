@@ -78,7 +78,9 @@ const changePasswordSchema = z.object({
 module.exports = {
   registerSchema,
   verifyEmailSchema,
+  verifyPhoneSchema,
   emailSchema,
+  resendOtpSchema,
   loginSchema,
   googleSchema,
   resetPasswordSchema,
