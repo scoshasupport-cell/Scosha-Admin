@@ -21,7 +21,8 @@ const {
   compareToken,
   generateResetToken,
 } = require('../utils/tokens');
-const { otpEmail } = require('../templates/otpEmail');
+const { otpEmail, verifyEmailPageUrl } = require('../templates/otpEmail');
+const { logDevEmailOtp, logDevPhoneOtp } = require('../utils/devOtpLog');
 const { welcomeEmail } = require('../templates/welcomeEmail');
 const { forgotPasswordEmail } = require('../templates/forgotPasswordEmail');
 
@@ -208,8 +209,8 @@ async function register({ name, email, phone, password, gender, preferredSize, a
     if (!sms.success && !env.isDev && !env.isTest) {
       logger.warn(`Phone OTP SMS failed for ****${String(normalizedPhone).slice(-4)}: ${sms.message}`);
     }
-    if (!sms.success && (env.isDev || env.isTest || !sms.configured)) {
-      logger.info(`[DEV PHONE OTP] ****${String(normalizedPhone).slice(-4)} => ${otp}`);
+    if (!sms.success) {
+      logDevPhoneOtp(normalizedPhone, otp);
     }
     const payload = {
       phone: normalizedPhone,
@@ -228,7 +229,12 @@ async function register({ name, email, phone, password, gender, preferredSize, a
   const mailed = await sendEmail({
     to: user.email,
     subject: 'Verify your SCOSHA email',
-    html: otpEmail({ name: user.name, otp }),
+    html: otpEmail({
+      name: user.name,
+      otp,
+      email: user.email,
+      verifyUrl: verifyEmailPageUrl(user.email),
+    }),
   });
 
   const emailSent = Boolean(mailed.success);
@@ -236,7 +242,7 @@ async function register({ name, email, phone, password, gender, preferredSize, a
     logger.warn(`OTP email failed for ${user.email}: ${mailed.message}`);
   }
   if (!emailSent) {
-    logger.info(`[DEV OTP] ${user.email} => ${otp}`);
+    logDevEmailOtp(user.email, otp);
   }
 
   const payload = {
@@ -406,7 +412,12 @@ async function resendOtp({ email, phone }) {
   const mailed = await sendEmail({
     to: user.email,
     subject: 'Your SCOSHA verification code',
-    html: otpEmail({ name: user.name, otp }),
+    html: otpEmail({
+      name: user.name,
+      otp,
+      email: user.email,
+      verifyUrl: verifyEmailPageUrl(user.email),
+    }),
   });
 
   const emailSent = Boolean(mailed.success);
@@ -414,7 +425,7 @@ async function resendOtp({ email, phone }) {
     logger.warn(`OTP resend failed for ${user.email}: ${mailed.message}`);
   }
   if (!emailSent) {
-    logger.info(`[DEV OTP] ${user.email} => ${otp}`);
+    logDevEmailOtp(user.email, otp);
   }
 
   const payload = {
@@ -458,8 +469,8 @@ async function resendPhoneOtp({ phone }) {
   });
 
   const sms = await sendPhoneOtpSms({ phone: user.phone, otp, name: user.name });
-  if (!sms.success && (env.isDev || env.isTest || !sms.configured)) {
-    logger.info(`[DEV PHONE OTP] ****${String(user.phone).slice(-4)} => ${otp}`);
+  if (!sms.success) {
+    logDevPhoneOtp(user.phone, otp);
   }
 
   const payload = {
