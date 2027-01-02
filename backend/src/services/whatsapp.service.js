@@ -82,7 +82,7 @@ async function pair(phone) {
   if (!normalized) {
     throw ApiError.badRequest('Enter the spare phone in international format, for example +961…');
   }
-  return notifierRequest('/pair', { method: 'POST', body: { phone: normalized }, timeoutMs: 30000 });
+  return notifierRequest('/pair', { method: 'POST', body: { phone: normalized }, timeoutMs: 12000 });
 }
 
 async function unlink() {
