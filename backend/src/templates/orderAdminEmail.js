@@ -17,7 +17,7 @@ function esc(value) {
 
 function orderAdminEmail(order, settings = {}) {
   const rate = resolveUsdToLbp(settings);
-  const { date, time } = formatOrderDateParts(order.createdAt);
+  const { date, time } = formatOrderDateParts(order.createdAt, settings?.timezone);
   const ref = orderReference(order);
   const addr = order.shippingAddress || {};
 
