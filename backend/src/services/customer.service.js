@@ -39,8 +39,17 @@ function mapCustomer(user, extras = {}) {
 async function list(query = {}) {
   const { page, limit, skip } = getPagination(query);
   const orderBy = toPrismaOrderBy(getSort(query, '-createdAt'));
-  // Anonymized accounts stay out of the customer list unless explicitly requested.
-  const where = { status: query.status || { not: USER_STATUS.DELETED } };
+  // Default Active tab hides archived and legacy anonymized accounts.
+  const where = {};
+  if (query.status === USER_STATUS.ARCHIVED) {
+    where.status = USER_STATUS.ARCHIVED;
+  } else if (query.status === USER_STATUS.BANNED) {
+    where.status = USER_STATUS.BANNED;
+  } else if (query.status === USER_STATUS.DELETED) {
+    where.status = USER_STATUS.DELETED;
+  } else {
+    where.status = { notIn: [USER_STATUS.ARCHIVED, USER_STATUS.DELETED] };
+  }
   if (query.isVip === 'true' || query.isVip === true) where.isVip = true;
   if (query.isVip === 'false' || query.isVip === false) where.isVip = false;
   if (query.q) {
@@ -72,13 +81,25 @@ async function list(query = {}) {
       ])
     : [[], []];
 
+  const returnRows = ids.length
+    ? await prisma.orderReturn.findMany({
+        where: { order: { userId: { in: ids }, status: { in: PAID_STATUSES } } },
+        select: { refundAmount: true, order: { select: { userId: true } } },
+      })
+    : [];
+  const returnMap = new Map();
+  for (const row of returnRows) {
+    const uid = row.order.userId;
+    returnMap.set(uid, (returnMap.get(uid) || 0) + num(row.refundAmount));
+  }
+
   const orderCountMap = new Map(orderGroups.map((g) => [g.userId, g._count._all]));
   const spentMap = new Map(spentGroups.map((g) => [g.userId, num(g._sum.total)]));
 
   const data = rows.map((u) =>
     mapCustomer(u, {
       ordersCount: orderCountMap.get(u.id) || 0,
-      totalSpent: spentMap.get(u.id) || 0,
+      totalSpent: Math.max(0, (spentMap.get(u.id) || 0) - (returnMap.get(u.id) || 0)),
     })
   );
 
@@ -93,7 +114,7 @@ async function getById(id) {
   });
   if (!user) throw ApiError.notFound('Customer not found');
 
-  const [orders, addresses, ordersCount, spentAgg] = await Promise.all([
+  const [orders, addresses, ordersCount, spentAgg, returns] = await Promise.all([
     prisma.order.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -105,9 +126,23 @@ async function getById(id) {
       where: { userId, status: { in: PAID_STATUSES } },
       _sum: { total: true },
     }),
+    prisma.orderReturn.findMany({
+      where: { order: { userId } },
+      include: {
+        items: true,
+        order: { select: { id: true, orderNumber: true, status: true } },
+        admin: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
   ]);
 
-  const totalSpent = num(spentAgg._sum.total);
+  const returnRefunds = await prisma.orderReturn.aggregate({
+    where: { order: { userId, status: { in: PAID_STATUSES } } },
+    _sum: { refundAmount: true },
+  });
+  const totalSpent = Math.max(0, num(spentAgg._sum.total) - num(returnRefunds._sum.refundAmount));
 
   return mapCustomer(user, {
     addresses,
@@ -119,6 +154,11 @@ async function getById(id) {
       shippingCharge: num(o.shippingCharge),
       tax: num(o.tax),
     })),
+    returns: returns.map((row) => ({
+      ...row,
+      refundAmount: num(row.refundAmount),
+      items: (row.items || []).map((item) => ({ ...item, unitPrice: num(item.unitPrice) })),
+    })),
     ordersCount,
     totalSpent,
     stats: {
@@ -128,7 +168,16 @@ async function getById(id) {
   });
 }
 
-async function remove(id, adminId, req) {
+function confirmPermanentDelete(user, confirm) {
+  const value = String(confirm || '').trim();
+  if (!value) return false;
+  if (value.toUpperCase() === 'DELETE') return true;
+  if (user.email && value.toLowerCase() === String(user.email).toLowerCase()) return true;
+  if (user.phone && value === String(user.phone)) return true;
+  return false;
+}
+
+async function archive(id, adminId, req) {
   const userId = Number(id);
   if (!Number.isInteger(userId) || userId <= 0) {
     throw ApiError.badRequest('Invalid customer id');
@@ -139,11 +188,78 @@ async function remove(id, adminId, req) {
     select: USER_SAFE_SELECT,
   });
   if (!user) throw ApiError.notFound('Customer not found');
+  if (user.status === USER_STATUS.DELETED) {
+    throw ApiError.badRequest('This customer account was already removed and cannot be archived');
+  }
+  if (user.status === USER_STATUS.ARCHIVED) {
+    return { id: userId, _id: userId, status: USER_STATUS.ARCHIVED, mode: 'archived' };
+  }
 
-  const mode = await prisma.$transaction(async (tx) => {
-    const orderCount = await tx.order.count({ where: { userId } });
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      status: USER_STATUS.ARCHIVED,
+      refreshTokenHash: null,
+      tokenVersion: { increment: 1 },
+      otpCode: null,
+      otpExpiry: null,
+      resetPasswordToken: null,
+      resetPasswordExpiry: null,
+    },
+    select: USER_SAFE_SELECT,
+  });
 
-    // Cart, wishlist, addresses and activity are personal data with no financial meaning.
+  await logAdminAction(adminId, 'archive', 'Customer', userId, user, updated, req);
+  return { ...mapCustomer(updated), mode: 'archived' };
+}
+
+async function restore(id, adminId, req) {
+  const userId = Number(id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw ApiError.badRequest('Invalid customer id');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: USER_SAFE_SELECT,
+  });
+  if (!user) throw ApiError.notFound('Customer not found');
+  if (user.status === USER_STATUS.DELETED) {
+    throw ApiError.badRequest('This customer account was anonymized and cannot be restored');
+  }
+  if (user.status !== USER_STATUS.ARCHIVED) {
+    throw ApiError.badRequest('Only archived customers can be restored');
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { status: USER_STATUS.ACTIVE },
+    select: USER_SAFE_SELECT,
+  });
+
+  await logAdminAction(adminId, 'restore', 'Customer', userId, user, updated, req);
+  return { ...mapCustomer(updated), mode: 'restored' };
+}
+
+async function permanentDelete(id, confirm, adminId, req) {
+  const userId = Number(id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw ApiError.badRequest('Invalid customer id');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { ...USER_SAFE_SELECT, googleId: true },
+  });
+  if (!user) throw ApiError.notFound('Customer not found');
+  if (user.status === USER_STATUS.DELETED) {
+    throw ApiError.badRequest('This customer has already been permanently deleted');
+  }
+  if (!confirmPermanentDelete(user, confirm)) {
+    throw ApiError.badRequest('Type the customer email or DELETE to confirm permanent deletion');
+  }
+
+  await prisma.$transaction(async (tx) => {
     const carts = await tx.cart.findMany({ where: { userId }, select: { id: true } });
     if (carts.length) {
       const cartIds = carts.map((c) => c.id);
@@ -158,20 +274,29 @@ async function remove(id, adminId, req) {
     }
     await tx.address.deleteMany({ where: { userId } });
     await tx.activityLog.deleteMany({ where: { userId } });
-
-    if (orderCount === 0) {
-      await tx.review.deleteMany({ where: { userId } });
-      await tx.user.delete({ where: { id: userId } });
-      return 'deleted';
+    await tx.notification.deleteMany({ where: { recipientType: 'user', recipientId: userId } });
+    if (user.email) {
+      await tx.newsletter.deleteMany({ where: { email: user.email } });
     }
 
-    // Orders are financial records (revenue, stock movements, invoices). They are never
-    // deleted; the account is anonymized instead so reports stay truthful.
-    await tx.review.deleteMany({ where: { userId } });
+    await tx.order.updateMany({
+      where: { userId },
+      data: {
+        shipName: 'Deleted customer',
+        shipPhone: '—',
+        shipEmail: null,
+        shipLine1: 'Deleted',
+        shipLine2: null,
+        shipCity: 'Deleted',
+        shipState: 'Deleted',
+        shipZip: '00000',
+      },
+    });
+
     await tx.user.update({
       where: { id: userId },
       data: {
-        name: `Deleted customer #${userId}`,
+        name: 'Deleted customer',
         email: null,
         phone: null,
         googleId: null,
@@ -186,20 +311,18 @@ async function remove(id, adminId, req) {
         gender: null,
         preferredSize: null,
         status: USER_STATUS.DELETED,
+        isEmailVerified: false,
+        isPhoneVerified: false,
         isVip: false,
         vipPendingDiscountPercent: 0,
         freeDeliveryCredits: 0,
+        vipEarlyAccess: false,
       },
     });
-    await tx.order.updateMany({
-      where: { userId },
-      data: { shipEmail: null },
-    });
-    return 'anonymized';
   });
 
-  await logAdminAction(adminId, 'delete', 'Customer', userId, user, { mode }, req);
-  return { id: userId, _id: userId, mode };
+  await logAdminAction(adminId, 'permanent_delete', 'Customer', userId, user, { status: USER_STATUS.DELETED }, req);
+  return { id: userId, _id: userId, mode: 'permanently_deleted' };
 }
 
-module.exports = { list, getById, remove };
+module.exports = { list, getById, archive, restore, permanentDelete, remove: archive };

@@ -3,6 +3,10 @@ const { z } = require('zod');
 const objectId = z.coerce.number().int().positive('Invalid id');
 const idParams = z.object({ id: objectId });
 
+const permanentDeleteCustomerSchema = z.object({
+  confirm: z.string().trim().min(1, 'Type the customer email or DELETE to confirm'),
+});
+
 const paginationQuery = z
   .object({
     page: z.coerce.number().int().positive().optional(),
@@ -60,6 +64,7 @@ module.exports = {
   objectId,
   idParams,
   paginationQuery,
+  permanentDeleteCustomerSchema,
   revenueChartQuery,
   reportQuery,
   createRoleSchema,

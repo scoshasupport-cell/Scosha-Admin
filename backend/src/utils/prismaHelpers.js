@@ -148,6 +148,17 @@ function mapOrder(order) {
       };
     });
   }
+  if (Array.isArray(mapped.returns)) {
+    mapped.returns = mapped.returns.map((row) => ({
+      ...row,
+      refundAmount: toNumber(row.refundAmount),
+      items: Array.isArray(row.items)
+        ? row.items.map((item) => ({ ...item, unitPrice: toNumber(item.unitPrice) }))
+        : row.items,
+    }));
+    mapped.returnedRefundTotal = mapped.returns.reduce((sum, row) => sum + toNumber(row.refundAmount), 0);
+    mapped.partiallyReturned = mapped.status !== 'returned' && mapped.returns.length > 0;
+  }
   mapped.shippingAddress = shippingAddressFromOrder(order);
   if (mapped.user && !mapped.userId?.name) {
     // when user relation included, expose as nested userId for admin list compat

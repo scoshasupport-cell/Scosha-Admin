@@ -24,10 +24,14 @@ async function getStats() {
   const settings = await getSingleton();
   const threshold = settings.lowStockThreshold ?? 5;
 
-  const [revenueAgg, ordersCount, customers, products, lowStockCount] = await Promise.all([
+  const [revenueAgg, returnAgg, ordersCount, customers, products, lowStockCount] = await Promise.all([
     prisma.order.aggregate({
       where: { status: { in: PAID_STATUSES } },
       _sum: { total: true },
+    }),
+    prisma.orderReturn.aggregate({
+      where: { order: { status: { in: PAID_STATUSES } } },
+      _sum: { refundAmount: true },
     }),
     prisma.order.count(),
     prisma.user.count({ where: { status: 'active' } }),
@@ -38,7 +42,7 @@ async function getStats() {
   ]);
 
   return {
-    revenue: num(revenueAgg._sum.total),
+    revenue: Math.max(0, num(revenueAgg._sum.total) - num(returnAgg._sum.refundAmount)),
     ordersCount,
     customers,
     products,
@@ -59,10 +63,22 @@ async function revenueChart(period = '30d') {
     WHERE createdAt >= ${from} AND status IN (${Prisma.join(PAID_STATUSES)})
     GROUP BY DATE(createdAt)
   `;
+  const returnRows = await prisma.$queryRaw`
+    SELECT DATE(o.createdAt) AS day, SUM(r.refundAmount) AS refunds
+    FROM order_returns r
+    INNER JOIN orders o ON o.id = r.orderId
+    WHERE o.createdAt >= ${from} AND o.status IN (${Prisma.join(PAID_STATUSES)})
+    GROUP BY DATE(o.createdAt)
+  `;
+  const refundMap = new Map(returnRows.map((row) => [dateKey(row.day), num(row.refunds)]));
 
   const map = new Map();
   for (const row of rows) {
-    map.set(dateKey(row.day), { revenue: num(row.revenue), orders: num(row.orders) });
+    const key = dateKey(row.day);
+    map.set(key, {
+      revenue: Math.max(0, num(row.revenue) - (refundMap.get(key) || 0)),
+      orders: num(row.orders),
+    });
   }
 
   const series = [];
@@ -178,6 +194,7 @@ async function lowStock(limit = 20) {
 
 async function recentCustomers(limit = 10) {
   return prisma.user.findMany({
+    where: { status: { notIn: ['archived', 'deleted'] } },
     orderBy: { createdAt: 'desc' },
     take: Math.min(50, limit),
     select: {

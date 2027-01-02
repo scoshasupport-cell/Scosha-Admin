@@ -25,6 +25,7 @@ const statuses: OrderStatus[] = [
   'delivered',
   'cancelled',
   'refunded',
+  'returned',
 ];
 
 function money(order: Order, key: 'shipping' | 'discount') {
@@ -55,6 +56,10 @@ export function OrderDetailPage() {
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
   const [tracking, setTracking] = useState('');
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnRefund, setReturnRefund] = useState('');
+  const [returnQty, setReturnQty] = useState<Record<string, number>>({});
 
   const { data, isLoading } = useQuery({
     queryKey: ['order', id],
@@ -79,6 +84,32 @@ export function OrderDetailPage() {
     onSuccess: () => {
       toast.success('Tracking updated');
       qc.invalidateQueries({ queryKey: ['order', id] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const createReturn = useMutation({
+    mutationFn: async () => {
+      const items = (order?.items || [])
+        .map((item) => {
+          const key = String(item.id || item._id);
+          return { orderItemId: Number(item.id || item._id), quantity: Number(returnQty[key] || 0) };
+        })
+        .filter((row) => row.quantity > 0);
+      return api.post(`/admin/orders/${id}/returns`, {
+        reason: returnReason || undefined,
+        refundAmount: returnRefund === '' ? undefined : Number(returnRefund),
+        items,
+      });
+    },
+    onSuccess: () => {
+      toast.success('Return recorded');
+      setReturnOpen(false);
+      setReturnReason('');
+      setReturnRefund('');
+      setReturnQty({});
+      qc.invalidateQueries({ queryKey: ['order', id] });
+      qc.invalidateQueries({ queryKey: ['orders'] });
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
@@ -138,9 +169,17 @@ export function OrderDetailPage() {
   const shipName = addr?.fullName || addr?.name || '—';
   const shipZip = addr?.postalCode || addr?.zip || '';
   const timeline = order.timeline || order.statusHistory || [];
-  const canCancel = !['cancelled', 'refunded', 'delivered'].includes(
+  const canCancel = !['cancelled', 'refunded', 'delivered', 'returned'].includes(
     String(order.status || '').toLowerCase(),
   );
+  const canReturn = ['shipped', 'delivered'].includes(String(order.status || '').toLowerCase());
+  const returnedByItem = new Map<string, number>();
+  for (const ret of order.returns || []) {
+    for (const item of ret.items || []) {
+      const key = String(item.orderItemId);
+      returnedByItem.set(key, (returnedByItem.get(key) || 0) + Number(item.quantity || 0));
+    }
+  }
   const { date, time, reference } = orderMeta(order);
 
   return (
@@ -155,6 +194,7 @@ export function OrderDetailPage() {
               Packing receipt
             </Button>
             <StatusBadge status={order.status} />
+            {order.partiallyReturned ? <StatusBadge status="partially_returned" /> : null}
           </div>
         }
       />
@@ -315,7 +355,48 @@ export function OrderDetailPage() {
                 <Button variant="danger" onClick={() => refund.mutate()} loading={refund.isPending}>
                   Refund
                 </Button>
+                {canReturn && (
+                  <Button variant="outline" onClick={() => setReturnOpen(true)}>
+                    Mark return
+                  </Button>
+                )}
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Returns</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {(order.returns || []).length === 0 ? (
+                <p className="text-gray-500">No returns recorded for this order.</p>
+              ) : (
+                (order.returns || []).map((row) => (
+                  <div key={String(row._id || row.id)} className="rounded-lg border p-3">
+                    <div className="flex justify-between gap-3">
+                      <p className="font-medium">{formatDateTime(row.createdAt)}</p>
+                      <p className="font-semibold">{formatCurrency(row.refundAmount)}</p>
+                    </div>
+                    <p className="mt-1 text-gray-500">
+                      {row.admin?.name || 'Admin'}
+                      {row.reason ? ` · ${row.reason}` : ''}
+                    </p>
+                    <ul className="mt-2 space-y-1 text-gray-600">
+                      {(row.items || []).map((item, idx) => {
+                        const match = (order.items || []).find(
+                          (line) => String(line.id || line._id) === String(item.orderItemId),
+                        );
+                        return (
+                          <li key={idx}>
+                            {match?.name || `Item #${item.orderItemId}`} · qty {item.quantity}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
 
@@ -416,6 +497,71 @@ export function OrderDetailPage() {
           )}
         </div>
       </div>
+      {returnOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setReturnOpen(false)} />
+          <div className="relative w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-gray-900">Mark return</h2>
+            <p className="mt-2 text-sm text-gray-500">
+              Return the whole order or selected quantities. Returned units go back into stock.
+            </p>
+            <div className="mt-4 space-y-3">
+              {(order.items || []).map((item) => {
+                const key = String(item.id || item._id);
+                const remaining = Math.max(0, Number(item.quantity) - (returnedByItem.get(key) || 0));
+                return (
+                  <div key={key} className="flex items-center justify-between gap-3 text-sm">
+                    <div>
+                      <p className="font-medium">{item.name}</p>
+                      <p className="text-xs text-gray-500">Remaining returnable: {remaining}</p>
+                    </div>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={remaining}
+                      className="w-24"
+                      value={returnQty[key] ?? 0}
+                      onChange={(e) =>
+                        setReturnQty((prev) => ({
+                          ...prev,
+                          [key]: Math.max(0, Math.min(remaining, Number(e.target.value) || 0)),
+                        }))
+                      }
+                    />
+                  </div>
+                );
+              })}
+              <div>
+                <Label>Reason (optional)</Label>
+                <Input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
+              </div>
+              <div>
+                <Label>Refund amount (optional)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="Defaults to returned item totals"
+                  value={returnRefund}
+                  onChange={(e) => setReturnRefund(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setReturnOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                loading={createReturn.isPending}
+                onClick={() => createReturn.mutate()}
+                disabled={!Object.values(returnQty).some((qty) => qty > 0)}
+              >
+                Record return
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

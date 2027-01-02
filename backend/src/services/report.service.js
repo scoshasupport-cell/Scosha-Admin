@@ -221,7 +221,10 @@ async function salesReport(query = {}) {
   const where = { ...dateFilter(query), status: { in: PAID_STATUSES } };
   const rows = await prisma.order.findMany({
     where,
-    include: { user: { select: { id: true, name: true, email: true } } },
+    include: {
+      user: { select: { id: true, name: true, email: true } },
+      returns: { select: { refundAmount: true } },
+    },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -232,7 +235,10 @@ async function salesReport(query = {}) {
       couponDiscount: num(r.couponDiscount),
       shippingCharge: num(r.shippingCharge),
       tax: num(r.tax),
-      total: num(r.total),
+      total: Math.max(
+        0,
+        num(r.total) - (r.returns || []).reduce((sum, ret) => sum + num(ret.refundAmount), 0)
+      ),
       userId: r.user
         ? { _id: r.user.id, id: r.user.id, name: r.user.name, email: r.user.email }
         : r.userId,
@@ -266,15 +272,21 @@ async function revenueReport(query = {}) {
   const where = { ...dateFilter(query), status: { in: PAID_STATUSES } };
   const orders = await prisma.order.findMany({
     where,
-    select: { createdAt: true, total: true, couponDiscount: true },
+    select: {
+      createdAt: true,
+      total: true,
+      couponDiscount: true,
+      returns: { select: { refundAmount: true } },
+    },
   });
 
   const map = new Map();
   for (const order of orders) {
     const key = dateKey(order.createdAt);
     const cur = map.get(key) || { _id: key, orders: 0, revenue: 0, discount: 0 };
+    const refunds = (order.returns || []).reduce((sum, ret) => sum + num(ret.refundAmount), 0);
     cur.orders += 1;
-    cur.revenue += num(order.total);
+    cur.revenue += Math.max(0, num(order.total) - refunds);
     cur.discount += num(order.couponDiscount);
     map.set(key, cur);
   }

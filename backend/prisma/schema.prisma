@@ -70,7 +70,7 @@ model User {
   otpExpiry           DateTime?
   resetPasswordToken  String?
   resetPasswordExpiry DateTime?
-  status              String    @default("active") // active | banned
+  status              String    @default("active") // active | banned | archived | deleted (legacy)
   lastLogin           DateTime?
   avatar              String?
   /// Preferred shopping gender for recommendations (women | men | unisex)
@@ -122,6 +122,7 @@ model Admin {
 
   role           Role            @relation(fields: [roleId], references: [id])
   orderTimelines OrderTimeline[]
+  orderReturns   OrderReturn[]
   blogs          Blog[]
   auditLogs      AuditLog[]
 
@@ -467,7 +468,7 @@ model Order {
   couponDiscount  Decimal  @default(0) @db.Decimal(10, 2)
   subtotal        Decimal  @db.Decimal(10, 2)
   total           Decimal  @db.Decimal(10, 2)
-  status          String   @default("pending") // pending | confirmed | processing | shipped | delivered | cancelled | refunded
+  status          String   @default("pending") // pending | confirmed | processing | shipped | delivered | cancelled | refunded | returned
   paymentMethod   String   @default("COD")
   notes           String?  @db.Text
   trackingNumber  String?
@@ -491,6 +492,7 @@ model Order {
   items    OrderItem[]
   timeline OrderTimeline[]
   reviews  Review[]
+  returns  OrderReturn[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -515,14 +517,48 @@ model OrderItem {
   imageUrl     String?
   weight       Decimal? @db.Decimal(10, 2)
 
-  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
-  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  order       Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant     ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  returnItems OrderReturnItem[]
 
   @@index([orderId])
   @@index([productId])
   @@index([variantId])
   @@map("order_items")
+}
+
+model OrderReturn {
+  id           Int      @id @default(autoincrement())
+  orderId      Int
+  adminId      Int?
+  reason       String?  @db.VarChar(500)
+  refundAmount Decimal  @db.Decimal(10, 2)
+  createdAt    DateTime @default(now())
+
+  order Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  admin Admin?            @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  items OrderReturnItem[]
+
+  @@index([orderId, createdAt])
+  @@index([adminId])
+  @@index([createdAt])
+  @@map("order_returns")
+}
+
+model OrderReturnItem {
+  id          Int     @id @default(autoincrement())
+  returnId    Int
+  orderItemId Int
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(10, 2)
+
+  orderReturn OrderReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem   @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([returnId])
+  @@index([orderItemId])
+  @@map("order_return_items")
 }
 
 model OrderTimeline {

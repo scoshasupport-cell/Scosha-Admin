@@ -6,6 +6,7 @@ const { sendEmail, sendEmailAsync } = require('../config/email');
 const { ApiError } = require('../utils/ApiError');
 const { generateOtp, hashOtp, verifyStoredOtp } = require('../utils/otp');
 const { sendPhoneOtpSms, isSmsConfigured } = require('./sms.service');
+const { USER_STATUS, ARCHIVED_LOGIN_MESSAGE } = require('../constants/commerce');
 const logger = require('../utils/logger');
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -23,6 +24,16 @@ const {
 const { otpEmail } = require('../templates/otpEmail');
 const { welcomeEmail } = require('../templates/welcomeEmail');
 const { forgotPasswordEmail } = require('../templates/forgotPasswordEmail');
+
+function assertCustomerCanSignIn(user) {
+  if (!user) return;
+  if (user.status === USER_STATUS.BANNED) {
+    throw ApiError.forbidden('Account is banned');
+  }
+  if (user.status === USER_STATUS.ARCHIVED || user.status === USER_STATUS.DELETED) {
+    throw ApiError.forbidden(ARCHIVED_LOGIN_MESSAGE);
+  }
+}
 
 function sanitizeUser(user) {
   const obj = { ...user };
@@ -71,6 +82,7 @@ async function findUserByPhone(phone, select) {
 
 async function issueCustomerTokens(user, { expectedRefreshHash } = {}) {
   const userId = Number(user.id);
+  assertCustomerCanSignIn(user);
   let tokenVersion = user.tokenVersion;
   if (tokenVersion == null) {
     const row = await prisma.user.findUnique({
@@ -267,6 +279,7 @@ async function verifyEmail({ email, otp }) {
     },
   });
   if (!user) throw ApiError.notFound('User not found');
+  assertCustomerCanSignIn(user);
   if (user.isEmailVerified) {
     throw ApiError.conflict('Email already verified. Please sign in.', 'EMAIL_ALREADY_VERIFIED');
   }
@@ -316,6 +329,7 @@ async function verifyPhone({ phone, otp }) {
     updatedAt: true,
   });
   if (!user) throw ApiError.notFound('User not found');
+  assertCustomerCanSignIn(user);
   if (user.isPhoneVerified) {
     throw ApiError.conflict('Phone already verified. Please sign in.', 'PHONE_ALREADY_VERIFIED');
   }
@@ -371,9 +385,11 @@ async function resendOtp({ email, phone }) {
       isEmailVerified: true,
       otpCode: true,
       otpExpiry: true,
+      status: true,
     },
   });
   if (!user) throw ApiError.notFound('User not found');
+  assertCustomerCanSignIn(user);
   if (user.isEmailVerified) throw ApiError.badRequest('Email already verified');
 
   await assertOtpCooldown(user.otpExpiry);
@@ -424,8 +440,10 @@ async function resendPhoneOtp({ phone }) {
     phone: true,
     isPhoneVerified: true,
     otpExpiry: true,
+    status: true,
   });
   if (!user) throw ApiError.notFound('User not found');
+  assertCustomerCanSignIn(user);
   if (user.isPhoneVerified) throw ApiError.badRequest('Phone already verified');
 
   await assertOtpCooldown(user.otpExpiry);
@@ -485,7 +503,7 @@ async function login({ email, phone, password }) {
   if (!user) {
     throw ApiError.unauthorized(email ? 'Invalid email or password' : 'Invalid phone or password');
   }
-  if (user.status === 'banned') throw ApiError.forbidden('Account is banned');
+  assertCustomerCanSignIn(user);
 
   const valid = user.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
   if (!valid) {
@@ -536,7 +554,7 @@ async function googleLogin({ accessToken }) {
   let user = await prisma.user.findUnique({ where: { googleId } });
   if (!user) user = await prisma.user.findUnique({ where: { email } });
 
-  if (user?.status === 'banned') throw ApiError.forbidden('Account is banned');
+  if (user) assertCustomerCanSignIn(user);
 
   if (!user) {
     const passwordHash = await bcrypt.hash(crypto.randomUUID(), env.BCRYPT_SALT_ROUNDS);
@@ -621,11 +639,12 @@ async function forgotPassword({ email }) {
       id: true,
       name: true,
       email: true,
+      status: true,
       resetPasswordToken: true,
       resetPasswordExpiry: true,
     },
   });
-  if (!user) {
+  if (!user || user.status !== USER_STATUS.ACTIVE) {
     return { message: 'If that email exists, a reset link has been sent' };
   }
 
@@ -655,6 +674,7 @@ async function resetPassword({ token, email, password }) {
       id: true,
       email: true,
       passwordHash: true,
+      status: true,
       resetPasswordToken: true,
       resetPasswordExpiry: true,
     },
@@ -662,6 +682,7 @@ async function resetPassword({ token, email, password }) {
   if (!user || !user.resetPasswordToken || !user.resetPasswordExpiry) {
     throw ApiError.badRequest('Invalid or expired reset token');
   }
+  assertCustomerCanSignIn(user);
   if (user.resetPasswordExpiry < new Date()) {
     throw ApiError.badRequest('Reset token expired');
   }

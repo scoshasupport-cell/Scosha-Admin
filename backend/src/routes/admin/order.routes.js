@@ -7,6 +7,7 @@ const {
   listOrdersQuery,
   updateStatusBody,
   refundBody,
+  returnBody,
   trackingBody,
 } = require('../../validators/order.validator');
 
@@ -47,6 +48,13 @@ router.post(
   requirePermission('orders', 'update'),
   validateRequest({ params: idParams, body: refundBody }),
   orderController.refundOrder
+);
+
+router.post(
+  '/:id/returns',
+  requirePermission('orders', 'update'),
+  validateRequest({ params: idParams, body: returnBody }),
+  orderController.createReturn
 );
 
 router.patch(

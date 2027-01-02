@@ -51,7 +51,7 @@ export default function OrderDetailPage() {
       </Link>
       <h1 className="text-[28px] font-bold">{order.orderNumber}</h1>
       <p className="text-sm">
-        Status: <strong>{order.status}</strong> · Payment: {order.paymentMethod || "COD"}
+        Status: <strong>{order.status === "returned" ? "Returned" : order.status}</strong> · Payment: {order.paymentMethod || "COD"}
       </p>
       <div className="space-y-2 rounded-2xl border border-border-subtle bg-white p-4">
         {order.items?.map((item, i) => (

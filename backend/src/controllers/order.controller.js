@@ -67,6 +67,11 @@ const refundOrder = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, order, 'Order refunded');
 });
 
+const createReturn = asyncHandler(async (req, res) => {
+  const order = await orderService.createReturn(req.params.id, req.body, req.admin.id);
+  return ApiResponse.success(res, order, 'Return recorded');
+});
+
 const setTracking = asyncHandler(async (req, res) => {
   const order = await orderService.setTracking(
     req.params.id,
@@ -92,6 +97,7 @@ module.exports = {
   getOrder,
   updateStatus,
   refundOrder,
+  createReturn,
   setTracking,
   downloadPackingSlip,
 };
