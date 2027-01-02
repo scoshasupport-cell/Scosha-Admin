@@ -20,7 +20,7 @@ export const config = {
   logLevel: process.env.WHATSAPP_LOG_LEVEL || 'info',
   queueRetryMs: intEnv('WHATSAPP_QUEUE_RETRY_MS', 5000),
   queueMaxAgeMs: intEnv('WHATSAPP_QUEUE_MAX_AGE_MS', 15 * 60 * 1000),
-  pairTimeoutMs: intEnv('WHATSAPP_PAIR_TIMEOUT_MS', 25000),
+  pairTimeoutMs: intEnv('WHATSAPP_PAIR_TIMEOUT_MS', 8000),
   rootDir,
 };
 

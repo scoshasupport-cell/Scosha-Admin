@@ -25,7 +25,9 @@ function statusCode(error) {
 }
 
 function isRegistered(state) {
-  return Boolean(state?.creds?.registered || state?.creds?.me?.id);
+  // requestPairingCode writes creds.me before the phone has actually linked.
+  // Only creds.registered means the spare account is linked.
+  return Boolean(state?.creds?.registered);
 }
 
 export function createSession() {
@@ -35,8 +37,12 @@ export function createSession() {
   let pairingCode = null;
   let qr = null;
   let lastQrWaiters = [];
+  let codeWaiters = [];
   let starting = null;
   let closing = false;
+  let pairingInProgress = false;
+  let pairingPhone = null;
+  let pairingCodeRequested = false;
   let meta = {
     groupJid: null,
     groupName: null,
@@ -52,6 +58,12 @@ export function createSession() {
     waiters.forEach((resolve) => resolve(qr));
   }
 
+  function notifyCodeWaiters() {
+    const waiters = codeWaiters;
+    codeWaiters = [];
+    waiters.forEach((resolve) => resolve(pairingCode));
+  }
+
   function waitForQr(timeoutMs) {
     if (qr) return Promise.resolve(qr);
     return new Promise((resolve, reject) => {
@@ -65,6 +77,36 @@ export function createSession() {
       }
       lastQrWaiters.push(onQr);
     });
+  }
+
+  function waitForPairingCode(timeoutMs) {
+    if (pairingCode) return Promise.resolve(pairingCode);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        codeWaiters = codeWaiters.filter((fn) => fn !== onCode);
+        resolve(pairingCode);
+      }, timeoutMs);
+      function onCode(value) {
+        clearTimeout(timer);
+        resolve(value);
+      }
+      codeWaiters.push(onCode);
+    });
+  }
+
+  async function requestPairingCodeIfReady() {
+    if (!pairingInProgress || !pairingPhone || !sock || pairingCodeRequested || pairingCode) return;
+    if (!qr) return;
+    pairingCodeRequested = true;
+    try {
+      pairingCode = await sock.requestPairingCode(pairingPhone);
+      logger.info('pairing code issued');
+      notifyCodeWaiters();
+    } catch (error) {
+      pairingCodeRequested = false;
+      await persistMeta({ lastError: error.message });
+      logger.warn({ err: error.message }, 'pairing code request failed; will retry on the next QR');
+    }
   }
 
   async function persistMeta(patch = {}) {
@@ -103,7 +145,15 @@ export function createSession() {
   async function startSocket({ forceNew = false } = {}) {
     if (starting) return starting;
     starting = (async () => {
-      if (sock && !forceNew) return sock;
+      if (sock && !forceNew) {
+        const socketStatus = typeof sock.getStatus === 'function' ? sock.getStatus() : null;
+        if (socketStatus === 'closed' || socketStatus === 'idle') {
+          sock.connect().catch((error) => {
+            logger.warn({ err: error.message }, 'WhatsApp reconnect ended');
+          });
+        }
+        return sock;
+      }
       await closeSocket();
       if (!auth) auth = await loadAuth();
 
@@ -135,6 +185,11 @@ export function createSession() {
           if (code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden) {
             return false;
           }
+          // An unregistered socket must not reconnect forever after QR expiry
+          // unless the owner is actively pairing.
+          if (!isRegistered(auth.state) && !pairingInProgress) {
+            return false;
+          }
           return Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
         },
       });
@@ -154,13 +209,24 @@ export function createSession() {
 
       socket.ev.on('connection.update', async (update) => {
         const { connection: next, lastDisconnect, qr: nextQr } = update;
-        if (nextQr) {
-          qr = nextQr;
-          if (!isRegistered(auth.state)) connection = 'pairing';
-          notifyQrWaiters();
+        if (next === 'connecting' || nextQr) {
+          if (nextQr) {
+            qr = nextQr;
+            logger.info('WhatsApp QR received');
+            notifyQrWaiters();
+          }
+          if (!isRegistered(auth.state) && pairingInProgress) {
+            connection = 'pairing';
+            requestPairingCodeIfReady().catch((error) => {
+              logger.warn({ err: error.message }, 'pairing code request errored');
+            });
+          }
         }
         if (next === 'open') {
           connection = 'connected';
+          pairingInProgress = false;
+          pairingPhone = null;
+          pairingCodeRequested = false;
           pairingCode = null;
           qr = null;
           const linked = jidToNumber(socket.user?.id || auth.state.creds?.me?.id);
@@ -171,20 +237,36 @@ export function createSession() {
           const code = statusCode(lastDisconnect?.error);
           const message = lastDisconnect?.error?.message || 'WhatsApp connection closed';
           qr = null;
+          pairingCodeRequested = false;
           if (code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden) {
             connection = 'disconnected';
+            pairingInProgress = false;
+            pairingPhone = null;
             pairingCode = null;
             await persistMeta({ lastError: 'WhatsApp logged this device out. Link the spare phone again.' });
             logger.warn({ code }, 'WhatsApp logged out');
             return;
           }
-          connection = isRegistered(auth.state) ? 'disconnected' : pairingCode ? 'pairing' : 'disconnected';
+          if (pairingInProgress && !isRegistered(auth.state)) {
+            connection = 'pairing';
+            pairingCode = null;
+            await persistMeta({
+              lastError: 'WhatsApp pairing refreshed. A new code will appear shortly.',
+            });
+            logger.warn({ code, message }, 'WhatsApp pairing connection closed; refreshing');
+            return;
+          }
+          connection = isRegistered(auth.state) ? 'disconnected' : 'disconnected';
           await persistMeta({ lastError: message });
           logger.warn({ code, message }, 'WhatsApp disconnected; reconnect scheduled');
         }
       });
 
-      await socket.connect();
+      // Baileys 7 connect() resolves only after login. Pairing must continue
+      // while the socket is still connecting so the QR event can fire.
+      socket.connect().catch((error) => {
+        logger.warn({ err: error.message }, 'WhatsApp connect ended');
+      });
       return socket;
     })().finally(() => {
       starting = null;
@@ -216,13 +298,14 @@ export function createSession() {
       lastMessageAt: meta.lastMessageAt,
       fallbackDmNumbers: meta.fallbackDmNumbers || [],
       pairingCode: connection === 'pairing' ? pairingCode : null,
+      pairingInProgress,
     };
   }
 
   async function pair(phone) {
     const number = toPairingNumber(phone);
     if (!number) {
-      const error = new Error('Enter the spare phone in international format, for example +974…');
+      const error = new Error('Enter the spare phone in international format, for example +961…');
       error.statusCode = 400;
       throw error;
     }
@@ -232,38 +315,39 @@ export function createSession() {
       throw error;
     }
 
-    pairingCode = null;
-    qr = null;
-    connection = 'pairing';
-    await persistMeta({ lastError: null });
-
     if (!auth) auth = await loadAuth();
     if (isRegistered(auth.state)) {
       await startSocket();
       return { pairingCode: null, qr, status: getStatus() };
     }
 
-    await startSocket({ forceNew: Boolean(sock) });
-    await waitForQr(config.pairTimeoutMs);
-
-    try {
-      pairingCode = await sock.requestPairingCode(number);
-      logger.info('pairing code issued');
-      return {
-        pairingCode,
-        qr,
-        status: getStatus(),
-      };
-    } catch (error) {
-      await persistMeta({ lastError: error.message });
-      logger.warn({ err: error.message }, 'pairing code request failed; returning QR fallback');
-      return {
-        pairingCode: null,
-        qr,
-        status: getStatus(),
-        error: error.message,
-      };
+    if (pairingInProgress && pairingPhone && pairingPhone !== number) {
+      const error = new Error('Pairing is already in progress for a different number. Unlink first to change it.');
+      error.statusCode = 409;
+      throw error;
     }
+
+    pairingInProgress = true;
+    pairingPhone = number;
+    connection = 'pairing';
+    await persistMeta({ lastError: null });
+
+    if (pairingCode) {
+      return { pairingCode, qr, status: getStatus() };
+    }
+
+    await startSocket({ forceNew: false });
+    requestPairingCodeIfReady().catch((error) => {
+      logger.warn({ err: error.message }, 'pairing code request errored');
+    });
+
+    const code = await waitForPairingCode(Math.min(config.pairTimeoutMs, 8000));
+    return {
+      pairingCode: code || pairingCode,
+      qr,
+      pending: !(code || pairingCode),
+      status: getStatus(),
+    };
   }
 
   async function unlink() {
@@ -294,6 +378,9 @@ export function createSession() {
       };
       await saveMeta(meta);
       connection = 'disconnected';
+      pairingInProgress = false;
+      pairingPhone = null;
+      pairingCodeRequested = false;
       pairingCode = null;
       qr = null;
     } finally {

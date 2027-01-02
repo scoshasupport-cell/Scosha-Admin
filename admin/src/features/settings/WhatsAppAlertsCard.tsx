@@ -65,7 +65,11 @@ export function WhatsAppAlertsCard({ settings }: { settings?: StoreSettings }) {
   const statusQ = useQuery({
     queryKey: ['whatsapp-status'],
     queryFn: async () => (await api.get<ApiResponse<WhatsAppStatus>>('/admin/whatsapp/status')).data.data,
-    refetchInterval: pairingCode ? 2000 : 8000,
+    refetchInterval: (query) => {
+      const status = query.state.data?.notifier?.status;
+      if (pairingCode || status === 'pairing') return 2000;
+      return 8000;
+    },
   });
 
   const connection = statusQ.data?.notifier?.status || (statusQ.data?.notifierError ? 'disconnected' : 'disconnected');
@@ -80,6 +84,8 @@ export function WhatsAppAlertsCard({ settings }: { settings?: StoreSettings }) {
       setPairingCode(statusQ.data.notifier.pairingCode);
     }
   }, [statusQ.data]);
+
+  const pairingActive = connection === 'pairing' || Boolean(pairingCode);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -117,10 +123,10 @@ export function WhatsAppAlertsCard({ settings }: { settings?: StoreSettings }) {
       const code = res.data.data?.pairingCode || null;
       setPairingCode(code);
       setQr(res.data.data?.qr || null);
-      toast.success(code ? 'Pairing code ready' : 'Pairing started');
+      toast.success(code ? 'Pairing code ready' : 'Pairing started. Waiting for the code…');
       queryClient.invalidateQueries({ queryKey: ['whatsapp-status'] });
     },
-    onError: (e) => toast.error(getErrorMessage(e)),
+    onError: (e) => toast.error(getErrorMessage(e, 'Could not start WhatsApp pairing')),
   });
 
   const setupGroup = useMutation({
@@ -252,6 +258,12 @@ export function WhatsAppAlertsCard({ settings }: { settings?: StoreSettings }) {
             {lastError && <div className="mt-1 text-amber-700">{lastError}</div>}
           </div>
 
+          {pairingActive && !pairingCode && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              Waiting for WhatsApp to issue a pairing code…
+            </div>
+          )}
+
           {pairingCode && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
               <div className="text-xs font-medium uppercase tracking-wide text-amber-700">Pairing code</div>
@@ -272,7 +284,7 @@ export function WhatsAppAlertsCard({ settings }: { settings?: StoreSettings }) {
             <Button type="button" onClick={() => save.mutate()} loading={save.isPending}>
               Save WhatsApp settings
             </Button>
-            <Button type="button" variant="outline" onClick={() => pair.mutate()} loading={pair.isPending}>
+            <Button type="button" variant="outline" onClick={() => pair.mutate()} loading={pair.isPending} disabled={connection === 'connected'}>
               Link phone
             </Button>
             <Button type="button" variant="outline" onClick={() => setupGroup.mutate()} loading={setupGroup.isPending}>
