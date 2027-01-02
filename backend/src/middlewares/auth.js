@@ -212,11 +212,21 @@ function requirePermission(moduleName, action) {
   };
 }
 
+function requireSuperAdmin(req, _res, next) {
+  const role = req.admin?.roleId;
+  if (!role) return next(ApiError.forbidden('No role assigned'));
+  if (role.name !== ROLE_SUPER_ADMIN) {
+    return next(ApiError.forbidden('Super Admin required'));
+  }
+  return next();
+}
+
 module.exports = {
   authenticateCustomer,
   optionalAuth,
   authenticateAdmin,
   requireEmailVerified,
   requirePermission,
+  requireSuperAdmin,
   extractBearerToken,
 };

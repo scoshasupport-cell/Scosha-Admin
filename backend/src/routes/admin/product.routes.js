@@ -3,7 +3,7 @@ const productController = require('../../controllers/product.controller');
 const productBulkImportController = require('../../controllers/productBulkImport.controller');
 const variantController = require('../../controllers/variant.controller');
 const { validate, validateRequest } = require('../../middlewares/validate');
-const { authenticateAdmin, requirePermission } = require('../../middlewares/auth');
+const { authenticateAdmin, requirePermission, requireSuperAdmin } = require('../../middlewares/auth');
 const { uploadBulkZip } = require('../../middlewares/upload');
 const {
   createProductSchema,
@@ -11,6 +11,7 @@ const {
   flagsSchema,
   relatedSchema,
   productQuery,
+  deleteAllProductsSchema,
   idParams,
 } = require('../../validators/product.validator');
 const {
@@ -35,6 +36,13 @@ router.use(authenticateAdmin);
 
 router.get('/', requirePermission('products', 'read'), validate(productQuery, 'query'), productController.listAdmin);
 router.post('/', requirePermission('products', 'create'), validate(createProductSchema), productController.create);
+router.post(
+  '/delete-all',
+  requirePermission('products', 'delete'),
+  requireSuperAdmin,
+  validate(deleteAllProductsSchema),
+  productController.removeAll
+);
 
 // Bulk ZIP import (must be defined before /:id)
 router.get(

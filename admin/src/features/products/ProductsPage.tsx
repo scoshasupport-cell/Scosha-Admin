@@ -13,9 +13,12 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Label';
 import { Select } from '@/components/ui/Select';
 import { Card } from '@/components/ui/Card';
 import { useDebounce } from '@/hooks/useDebounce';
+
+const DELETE_ALL_CONFIRM = 'DELETE ALL';
 
 export function ProductsPage() {
   const navigate = useNavigate();
@@ -25,6 +28,11 @@ export function ProductsPage() {
   const [status, setStatus] = useState('');
   const [category, setCategory] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deleteAllCount, setDeleteAllCount] = useState<number | null>(null);
+  const [deleteAllConfirm, setDeleteAllConfirm] = useState('');
+  const [deleteAllCountLoading, setDeleteAllCountLoading] = useState(false);
+  const [deleteAllError, setDeleteAllError] = useState('');
   const debounced = useDebounce(q);
 
   const parentCategories = [
@@ -58,6 +66,34 @@ export function ProductsPage() {
       qc.invalidateQueries({ queryKey: ['products'] });
     },
     onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const removeAll = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post<ApiResponse<{ deleted: number }>>('/admin/products/delete-all', {
+          confirm: DELETE_ALL_CONFIRM,
+        })
+      ).data,
+    onSuccess: (res) => {
+      const deleted = res.data?.deleted ?? 0;
+      toast.success(
+        deleted === 1
+          ? 'Deleted 1 product (archived and hidden from shop)'
+          : `Deleted ${deleted} products (archived and hidden from shop)`
+      );
+      setDeleteAllOpen(false);
+      setDeleteAllConfirm('');
+      setDeleteAllError('');
+      setDeleteAllCount(null);
+      setPage(1);
+      qc.invalidateQueries({ queryKey: ['products'] });
+    },
+    onError: (e) => {
+      const message = getErrorMessage(e);
+      setDeleteAllError(message);
+      toast.error(message);
+    },
   });
 
   const columns = useMemo<ColumnDef<Product>[]>(
@@ -114,23 +150,60 @@ export function ProductsPage() {
   const meta = data?.meta;
   const totalPages = meta?.totalPages || meta?.pages || 1;
 
+  async function openDeleteAll() {
+    setDeleteAllOpen(true);
+    setDeleteAllConfirm('');
+    setDeleteAllError('');
+    setDeleteAllCount(null);
+    setDeleteAllCountLoading(true);
+    try {
+      const [active, draft] = await Promise.all([
+        api.get<ApiResponse<Product[]>>('/admin/products', { params: { page: 1, limit: 1, status: 'active' } }),
+        api.get<ApiResponse<Product[]>>('/admin/products', { params: { page: 1, limit: 1, status: 'draft' } }),
+      ]);
+      const count = (active.data.meta?.total || 0) + (draft.data.meta?.total || 0);
+      setDeleteAllCount(count);
+    } catch (e) {
+      const message = getErrorMessage(e, 'Could not load the product count');
+      setDeleteAllError(message);
+      toast.error(message);
+    } finally {
+      setDeleteAllCountLoading(false);
+    }
+  }
+
+  function closeDeleteAll() {
+    if (removeAll.isPending) return;
+    setDeleteAllOpen(false);
+    setDeleteAllConfirm('');
+    setDeleteAllError('');
+    setDeleteAllCount(null);
+  }
+
+  const confirmReady = deleteAllConfirm === DELETE_ALL_CONFIRM && deleteAllCount !== null && !deleteAllCountLoading;
+
   return (
     <div>
       <PageHeader
         title="Products"
         description="Manage catalog products and variants"
         actions={
-          <div className="flex items-center gap-2">
-            <Link to="/products/import">
-              <Button variant="outline">
-                <Upload className="h-4 w-4" /> Bulk import (ZIP)
-              </Button>
-            </Link>
-            <Link to="/products/new">
-              <Button>
-                <Plus className="h-4 w-4" /> Add product
-              </Button>
-            </Link>
+          <div className="flex flex-col items-stretch gap-2 sm:items-end">
+            <div className="flex items-center gap-2">
+              <Link to="/products/import">
+                <Button variant="outline">
+                  <Upload className="h-4 w-4" /> Bulk import (ZIP)
+                </Button>
+              </Link>
+              <Link to="/products/new">
+                <Button>
+                  <Plus className="h-4 w-4" /> Add product
+                </Button>
+              </Link>
+            </div>
+            <Button variant="danger" onClick={() => void openDeleteAll()}>
+              <Trash2 className="h-4 w-4" /> Delete all products
+            </Button>
           </div>
         }
       />
@@ -174,6 +247,44 @@ export function ProductsPage() {
         onCancel={() => setDeleteId(null)}
         onConfirm={() => deleteId && remove.mutate(deleteId)}
       />
+      {deleteAllOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40" onClick={closeDeleteAll} />
+          <div className="relative w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-gray-900">Delete all products?</h2>
+            <p className="mt-2 text-sm text-gray-500">
+              {deleteAllCountLoading || deleteAllCount === null
+                ? 'Loading the current product count…'
+                : `This permanently removes all ${deleteAllCount} product${deleteAllCount === 1 ? '' : 's'} from the shop by archiving them, the same way deleting a single product works. Variants and images stay with the archived products, and past orders keep their item names, prices, and history.`}
+            </p>
+            <div className="mt-4">
+              <Label htmlFor="delete-all-confirm">Type DELETE ALL to confirm</Label>
+              <Input
+                id="delete-all-confirm"
+                value={deleteAllConfirm}
+                onChange={(e) => setDeleteAllConfirm(e.target.value)}
+                autoComplete="off"
+                disabled={removeAll.isPending}
+                placeholder="DELETE ALL"
+              />
+            </div>
+            {deleteAllError && <p className="mt-3 text-sm text-red-600">{deleteAllError}</p>}
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="outline" onClick={closeDeleteAll} disabled={removeAll.isPending}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                loading={removeAll.isPending}
+                disabled={!confirmReady}
+                onClick={() => removeAll.mutate()}
+              >
+                Delete all products
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
