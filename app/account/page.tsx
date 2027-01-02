@@ -5,6 +5,10 @@ import { FormEvent, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { ApiError } from "@/lib/api"
+import {
+  EMAIL_SEND_FAILED_MESSAGE,
+  verificationEmailFailed,
+} from "@/lib/email-verification"
 import { consumeWishlistRedirect } from "@/lib/pending-wishlist"
 import { requestGoogleAccessToken } from "@/lib/google-sign-in"
 import { SignInMethods } from "@/components/auth/sign-in-methods"
@@ -111,7 +115,11 @@ function AccountInner() {
         await finishAuth()
         return
       }
-      toast.success(res.message || "Check your email for the OTP")
+      if (method !== "phone" && verificationEmailFailed(res)) {
+        toast.error(EMAIL_SEND_FAILED_MESSAGE)
+      } else {
+        toast.success(res.message || "Check your email for the OTP")
+      }
       if (res.devOtp) toast.message(`Dev OTP: ${res.devOtp}`)
       router.push(`/verify-email?email=${encodeURIComponent(email)}`)
     } catch (err) {

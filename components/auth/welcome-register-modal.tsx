@@ -5,6 +5,10 @@ import { usePathname, useRouter } from "next/navigation"
 import { Gift, Package, Sparkles, Truck, X } from "lucide-react"
 import { toast } from "sonner"
 import { ApiError } from "@/lib/api"
+import {
+  EMAIL_SEND_FAILED_MESSAGE,
+  verificationEmailFailed,
+} from "@/lib/email-verification"
 import { useAuth } from "@/lib/auth"
 import { requestGoogleAccessToken } from "@/lib/google-sign-in"
 import { SignInMethods } from "@/components/auth/sign-in-methods"
@@ -164,11 +168,16 @@ export function WelcomeRegisterModal() {
       } catch {
         /* ignore */
       }
-      toast.success(res.message || (res.user ? "Account created" : "Check your email for the verification code"))
+      if (!res.user && entry !== "phone" && verificationEmailFailed(res)) {
+        toast.error(EMAIL_SEND_FAILED_MESSAGE)
+      } else {
+        toast.success(res.message || (res.user ? "Account created" : "Check your email for the verification code"))
+      }
       if (res.devOtp) toast.message(`Dev OTP: ${res.devOtp}`)
-      setOpen(false)
       if (!res.user && form.email.trim()) {
         router.push(`/verify-email?email=${encodeURIComponent(form.email.trim())}`)
+      } else {
+        setOpen(false)
       }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Registration failed")

@@ -7,6 +7,10 @@ import { toast } from "sonner"
 import { ApiError } from "@/lib/api"
 import { consumeWishlistRedirect } from "@/lib/pending-wishlist"
 import { useAuth } from "@/lib/auth"
+import {
+  EMAIL_SEND_FAILED_MESSAGE,
+  verificationEmailFailed,
+} from "@/lib/email-verification"
 
 function apiErrorCode(err: unknown): string | null {
   if (!(err instanceof ApiError) || !err.data || typeof err.data !== "object") return null
@@ -77,7 +81,11 @@ function VerifyForm() {
     try {
       const res =
         mode === "phone" ? await resendOtp({ phone }) : await resendOtp({ email })
-      toast.success(res.message || "OTP resent")
+      if (mode !== "phone" && verificationEmailFailed(res)) {
+        toast.error(EMAIL_SEND_FAILED_MESSAGE)
+      } else {
+        toast.success(res.message || "OTP resent")
+      }
       if (res.devOtp) toast.message(`Dev OTP: ${res.devOtp}`)
     } catch (err) {
       if (isAlreadyVerifiedError(err)) {
@@ -104,8 +112,14 @@ function VerifyForm() {
         <p className="text-sm text-muted">
           {mode === "phone"
             ? "Enter the 6-digit code we sent by SMS."
-            : "Enter the 6-digit code we sent to your email."}
+            : "Enter the 6-digit code we sent to your email. The code expires in 10 minutes."}
         </p>
+        {mode === "email" ? (
+          <p className="text-sm text-muted">
+            If you do not see the email, check your spam or junk folder. You can click{" "}
+            <span className="font-medium text-primary-text">Resend code</span> to get a new one.
+          </p>
+        ) : null}
         {alreadyVerifiedMessage ? (
           <div className="rounded-[10px] bg-[#ededed] px-5 py-4 text-sm">
             <p>{alreadyVerifiedMessage}</p>

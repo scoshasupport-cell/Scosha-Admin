@@ -42,6 +42,7 @@ interface AuthContextValue {
     email?: string
     phone?: string
     message: string
+    emailSent?: boolean
     devOtp?: string
     user?: AuthUser
   }>
@@ -49,6 +50,7 @@ interface AuthContextValue {
   verifyPhone: (phone: string, otp: string) => Promise<AuthUser>
   resendOtp: (input: string | { email?: string; phone?: string }) => Promise<{
     message?: string
+    emailSent?: boolean
     devOtp?: string
   }>
   logout: () => Promise<void>
@@ -199,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email?: string
         phone?: string
         message: string
+        emailSent?: boolean
         devOtp?: string
         user?: AuthUser
       }>("/auth/register", input, { skipAuth: true })
@@ -233,7 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendOtp = useCallback(async (input: string | { email?: string; phone?: string }) => {
     const body = typeof input === "string" ? { email: input } : input
-    const res = await api.post<{ message?: string; devOtp?: string }>(
+    const res = await api.post<{ message?: string; emailSent?: boolean; devOtp?: string }>(
       "/auth/resend-otp",
       body,
       { skipAuth: true },

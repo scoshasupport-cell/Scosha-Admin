@@ -10,6 +10,8 @@ const logger = require('../utils/logger');
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const EMAIL_SEND_FAILED_MESSAGE =
+  "We couldn't send the code. Please try again in a minute or contact us.";
 const {
   generateAccessToken,
   generateRefreshToken,
@@ -217,22 +219,24 @@ async function register({ name, email, phone, password, gender, preferredSize, a
     html: otpEmail({ name: user.name, otp }),
   });
 
-  if (!mailed.success && !mailed.skipped) {
+  const emailSent = Boolean(mailed.success);
+  if (!emailSent && !mailed.skipped) {
     logger.warn(`OTP email failed for ${user.email}: ${mailed.message}`);
   }
-  if (!mailed.success) {
+  if (!emailSent) {
     logger.info(`[DEV OTP] ${user.email} => ${otp}`);
   }
 
   const payload = {
     email: user.email,
     requiresEmailVerification: true,
-    message: mailed.success
+    emailSent,
+    message: emailSent
       ? 'Registration successful. Please verify the OTP sent to your email.'
-      : 'Registration successful, but email could not be sent. Use the OTP from the server log or contact support.',
+      : EMAIL_SEND_FAILED_MESSAGE,
   };
 
-  if (env.isDev && !mailed.success) {
+  if (env.isDev && !emailSent) {
     payload.devOtp = otp;
   }
 
@@ -389,20 +393,20 @@ async function resendOtp({ email, phone }) {
     html: otpEmail({ name: user.name, otp }),
   });
 
-  if (!mailed.success && !mailed.skipped) {
+  const emailSent = Boolean(mailed.success);
+  if (!emailSent && !mailed.skipped) {
     logger.warn(`OTP resend failed for ${user.email}: ${mailed.message}`);
   }
-  if (!mailed.success) {
+  if (!emailSent) {
     logger.info(`[DEV OTP] ${user.email} => ${otp}`);
   }
 
   const payload = {
     email: user.email,
-    message: mailed.success
-      ? 'OTP resent successfully'
-      : 'OTP generated but email failed. Check server log for the code.',
+    emailSent,
+    message: emailSent ? 'OTP resent successfully' : EMAIL_SEND_FAILED_MESSAGE,
   };
-  if (env.isDev && !mailed.success) payload.devOtp = otp;
+  if (env.isDev && !emailSent) payload.devOtp = otp;
   return payload;
 }
 
