@@ -1,4 +1,13 @@
 const { z } = require('zod');
+const { normalizeInternational } = require('../utils/phone');
+
+const internationalPhone = z
+  .string()
+  .trim()
+  .refine((value) => Boolean(normalizeInternational(value)), {
+    message: 'Use international format, for example +961…',
+  })
+  .transform((value) => normalizeInternational(value));
 
 const shippingSchema = z
   .object({
@@ -55,6 +64,10 @@ const updateSettingsSchema = z
       .optional(),
     adminEmail: z.string().email().optional().or(z.literal('')),
     lowStockThreshold: z.coerce.number().int().min(0).optional(),
+    whatsappAlertsEnabled: z.boolean().optional(),
+    whatsappSenderNumber: internationalPhone.optional().or(z.literal('')).nullable(),
+    whatsappAlertNumbers: z.array(internationalPhone).max(20).optional(),
+    whatsappGroupName: z.string().trim().min(1).max(100).optional(),
   })
   .passthrough();
 

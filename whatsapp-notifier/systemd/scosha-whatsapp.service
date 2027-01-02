@@ -1,0 +1,32 @@
+[Unit]
+Description=SCOSHA WhatsApp order notifier
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=scosha
+Group=scosha
+WorkingDirectory=/opt/scosha/whatsapp-notifier
+EnvironmentFile=/etc/scosha/whatsapp-notifier.env
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+MemoryMax=256M
+TasksMax=64
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/scosha-whatsapp
+StateDirectory=scosha-whatsapp
+StateDirectoryMode=0700
+
+# Logs go to journald: journalctl -u scosha-whatsapp -f
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=scosha-whatsapp
+
+[Install]
+WantedBy=multi-user.target

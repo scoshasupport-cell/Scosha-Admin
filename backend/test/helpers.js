@@ -112,6 +112,7 @@ async function createCustomer({ email, phone, verified = true, name } = {}) {
       phone: phone || null,
       passwordHash: await bcrypt.hash('Passw0rd!test', 4),
       isEmailVerified: verified,
+      isPhoneVerified: Boolean(phone),
       roleId: role?.id || null,
     },
   });

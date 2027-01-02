@@ -747,6 +747,10 @@ model Setting {
   paymentMethods    Json?
   adminEmail        String?
   lowStockThreshold Int      @default(5)
+  whatsappAlertsEnabled Boolean @default(false)
+  whatsappSenderNumber  String?
+  whatsappAlertNumbers  Json?
+  whatsappGroupName     String  @default("SCOSHA Orders")
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

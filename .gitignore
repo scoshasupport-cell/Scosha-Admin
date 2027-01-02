@@ -40,3 +40,7 @@ uploads/
 public/uploads/
 .cache/
 coverage/
+
+# WhatsApp linked-device session (never commit)
+whatsapp-notifier/data/
+/var/lib/scosha-whatsapp/

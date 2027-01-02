@@ -44,6 +44,7 @@ router.use('/orders', orderRoutes);
 router.use('/coupons', couponRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/settings', settingRoutes);
+router.use('/whatsapp', require('./whatsapp.routes'));
 router.use('/homepage-sections', homepageSectionRoutes);
 router.use('/banners', bannerRoutes);
 router.use('/pages', pageRoutes);

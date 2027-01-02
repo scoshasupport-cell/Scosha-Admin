@@ -350,6 +350,10 @@ export interface StoreSettings {
   paymentMethods?: { key: string; label: string; enabled?: boolean }[];
   adminEmail?: string;
   lowStockThreshold?: number;
+  whatsappAlertsEnabled?: boolean;
+  whatsappSenderNumber?: string | null;
+  whatsappAlertNumbers?: string[] | null;
+  whatsappGroupName?: string | null;
 }
 
 export interface Seo {
