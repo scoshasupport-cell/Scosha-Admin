@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { Archive, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { formatCurrency, formatDate, getErrorMessage } from '@/lib/utils';
@@ -17,7 +17,8 @@ export function CustomerDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['customer', id],
@@ -25,12 +26,24 @@ export function CustomerDetailPage() {
     enabled: Boolean(id),
   });
 
-  const remove = useMutation({
-    mutationFn: async () => api.delete(`/admin/customers/${id}`),
+  const archive = useMutation({
+    mutationFn: async () => api.post(`/admin/customers/${id}/archive`),
     onSuccess: () => {
-      toast.success('Customer deleted');
+      toast.success('Customer archived');
       qc.invalidateQueries({ queryKey: ['customers'] });
+      qc.invalidateQueries({ queryKey: ['customer', id] });
       navigate('/customers');
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const restore = useMutation({
+    mutationFn: async () => api.post(`/admin/customers/${id}/restore`),
+    onSuccess: () => {
+      toast.success('Customer restored');
+      setRestoreOpen(false);
+      qc.invalidateQueries({ queryKey: ['customers'] });
+      qc.invalidateQueries({ queryKey: ['customer', id] });
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
@@ -54,6 +67,7 @@ export function CustomerDetailPage() {
   if (isLoading) return <Skeleton className="h-64 w-full" />;
   const customer = data?.data;
   if (!customer) return <p className="text-sm text-gray-500">Customer not found</p>;
+  const archived = (customer.status || 'active') === 'archived';
 
   return (
     <div>
@@ -64,17 +78,26 @@ export function CustomerDetailPage() {
         actions={
           <div className="flex items-center gap-2">
             <StatusBadge status={customer.status || 'active'} />
-            <Button
-              variant="outline"
-              loading={toggleVip.isPending}
-              onClick={() => toggleVip.mutate(!customer.isVip)}
-            >
-              {customer.isVip ? 'Revoke VIP' : 'Grant VIP'}
-            </Button>
-            <Button variant="outline" onClick={() => setConfirmOpen(true)}>
-              <Trash2 className="h-4 w-4 text-red-500" />
-              Delete
-            </Button>
+            {!archived && (
+              <Button
+                variant="outline"
+                loading={toggleVip.isPending}
+                onClick={() => toggleVip.mutate(!customer.isVip)}
+              >
+                {customer.isVip ? 'Revoke VIP' : 'Grant VIP'}
+              </Button>
+            )}
+            {archived ? (
+              <Button variant="outline" onClick={() => setRestoreOpen(true)}>
+                <RotateCcw className="h-4 w-4" />
+                Restore customer
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setArchiveOpen(true)}>
+                <Archive className="h-4 w-4 text-amber-600" />
+                Archive customer
+              </Button>
+            )}
           </div>
         }
       />
@@ -147,14 +170,23 @@ export function CustomerDetailPage() {
         )}
       </div>
       <ConfirmDialog
-        open={confirmOpen}
-        title="Delete customer?"
-        description="This permanently removes the customer, their cart, wishlist, addresses, reviews, and orders. This cannot be undone."
-        confirmLabel="Delete"
+        open={archiveOpen}
+        title="Archive customer?"
+        description="This deactivates the account and signs the customer out. Their orders, addresses, and reviews stay in admin so history is kept. You can restore the customer later."
+        confirmLabel="Archive customer"
         danger
-        loading={remove.isPending}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => remove.mutate()}
+        loading={archive.isPending}
+        onCancel={() => setArchiveOpen(false)}
+        onConfirm={() => archive.mutate()}
+      />
+      <ConfirmDialog
+        open={restoreOpen}
+        title="Restore customer?"
+        description="This reactivates the account so the customer can sign in again with their existing email and password."
+        confirmLabel="Restore customer"
+        loading={restore.isPending}
+        onCancel={() => setRestoreOpen(false)}
+        onConfirm={() => restore.mutate()}
       />
     </div>
   );

@@ -44,9 +44,14 @@ const DELIVERY_METHOD = Object.freeze({
 const USER_STATUS = Object.freeze({
   ACTIVE: 'active',
   BANNED: 'banned',
-  /** Anonymized by an admin; orders are kept for reporting, login is impossible. */
+  /** Deactivated by an admin. Profile, orders, addresses, and reviews stay intact. */
+  ARCHIVED: 'archived',
+  /** Legacy anonymized accounts from the old delete flow; login is impossible. */
   DELETED: 'deleted',
 });
+
+const ARCHIVED_LOGIN_MESSAGE =
+  'This account has been deactivated. Please contact the store if you need it restored.';
 
 const ROLE_SUPER_ADMIN = 'Super Admin';
 
@@ -65,6 +70,7 @@ module.exports = {
   PAYMENT_METHOD,
   DELIVERY_METHOD,
   USER_STATUS,
+  ARCHIVED_LOGIN_MESSAGE,
   ROLE_SUPER_ADMIN,
   CATALOG,
 };

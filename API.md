@@ -35,7 +35,7 @@ Error:
 | `COUPON_MIN_ORDER` | 400 | Subtotal below the coupon minimum |
 | `COUPON_NOT_APPLICABLE` | 400 | Coupon restricted to products/categories not in the cart |
 | `INVALID_STATUS_TRANSITION` | 400 | Admin tried a disallowed order status move (see `ARCHITECTURE.md`) |
-| `UNAUTHORIZED` | 401 | Missing/invalid/expired token, wrong token type, banned or deleted account |
+| `UNAUTHORIZED` | 401 | Missing/invalid/expired token, wrong token type, banned, archived, or deleted account |
 | `INVALID_TOKEN` / `TOKEN_EXPIRED` | 401 | JWT-specific variants when the library reports them |
 | `EMAIL_NOT_VERIFIED` | 403 | Email account has not completed OTP verification (phone-only accounts are exempt) |
 | `FORBIDDEN` | 403 | Admin lacks the `module.action` permission |

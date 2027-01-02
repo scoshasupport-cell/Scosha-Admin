@@ -178,6 +178,7 @@ async function lowStock(limit = 20) {
 
 async function recentCustomers(limit = 10) {
   return prisma.user.findMany({
+    where: { status: { notIn: ['archived', 'deleted'] } },
     orderBy: { createdAt: 'desc' },
     take: Math.min(50, limit),
     select: {

@@ -261,40 +261,92 @@ test('dashboard: aggregates run in MySQL and reflect a real order', async () => 
   assert.ok(low.json.data.length <= 5);
 });
 
-test('deleting a customer with orders anonymizes the account and keeps the orders', async () => {
+test('archiving a customer keeps orders, profile, addresses, and reviews', async () => {
   const c = await h.createCustomer();
-  const { variants } = await h.createCatalog({ variants: [{ price: 10, stock: 10 }] });
+  const { variants, product } = await h.createCatalog({ variants: [{ price: 10, stock: 10 }] });
   const order = await placeOrder(c, variants[0]);
-  const admin = await h.createAdmin({ permissions: [['customers', 'read'], ['customers', 'delete']] });
+  await h.prisma.review.create({
+    data: {
+      userId: c.user.id,
+      productId: product.id,
+      rating: 5,
+      title: 'Kept review',
+      text: 'Still here after archive',
+      status: 'approved',
+    },
+  });
+  const admin = await h.createAdmin({ permissions: [['customers', 'read'], ['customers', 'delete'], ['orders', 'read']] });
 
   const res = await h.api(`/admin/customers/${c.user.id}`, { method: 'DELETE', token: admin.token });
   assert.equal(res.status, 200, res.text);
-  assert.equal(res.json.data.mode, 'anonymized');
+  assert.equal(res.json.data.mode, 'archived');
 
   const user = await h.prisma.user.findUnique({ where: { id: c.user.id } });
-  assert.equal(user.status, 'deleted');
-  assert.equal(user.email, null);
-  assert.equal(user.phone, null);
-  assert.ok(user.name.startsWith('Deleted customer'));
+  assert.equal(user.status, 'archived');
+  assert.equal(user.email, c.user.email);
+  assert.equal(user.name, c.user.name);
+  assert.equal(user.refreshTokenHash, null);
+  assert.ok(user.tokenVersion > (c.user.tokenVersion || 0));
 
-  const kept = await h.prisma.order.findUnique({ where: { id: order.id }, include: { items: true } });
+  const kept = await h.prisma.order.findUnique({ where: { id: order.id }, include: { items: true, user: true } });
   assert.ok(kept);
   assert.equal(kept.items.length, 1);
-  assert.equal(kept.shipEmail, null);
-  assert.equal(await h.prisma.address.count({ where: { userId: c.user.id } }), 0);
+  assert.equal(kept.user.name, c.user.name);
+  assert.equal(kept.user.email, c.user.email);
+  assert.equal(await h.prisma.address.count({ where: { userId: c.user.id } }), 1);
+  assert.equal(await h.prisma.review.count({ where: { userId: c.user.id } }), 1);
 
-  // The old token is dead and the account is hidden from the default customer list.
   assert.equal((await h.api('/orders', { token: c.token })).status, 401);
+  const login = await h.api('/auth/login', {
+    method: 'POST',
+    body: { email: c.user.email, password: 'Passw0rd!test' },
+  });
+  assert.equal(login.status, 403, login.text);
+  assert.match(login.json.message, /deactivated/i);
+
   const list = await h.api(`/admin/customers?q=${encodeURIComponent(h.RUN_ID)}`, { token: admin.token });
   assert.equal(list.status, 200);
   assert.ok(!list.json.data.some((row) => row.id === c.user.id));
 
-  // A customer with no orders is removed outright.
-  const fresh = await h.createCustomer();
-  const hard = await h.api(`/admin/customers/${fresh.user.id}`, { method: 'DELETE', token: admin.token });
-  assert.equal(hard.status, 200, hard.text);
-  assert.equal(hard.json.data.mode, 'deleted');
-  assert.equal(await h.prisma.user.findUnique({ where: { id: fresh.user.id } }), null);
+  const archived = await h.api(`/admin/customers?status=archived&q=${encodeURIComponent(c.user.email)}`, { token: admin.token });
+  assert.equal(archived.status, 200, archived.text);
+  assert.ok(archived.json.data.some((row) => row.id === c.user.id));
+
+  const adminOrder = await h.api(`/admin/orders/${order.id}`, { token: admin.token });
+  assert.equal(adminOrder.status, 200, adminOrder.text);
+  const orderUser = adminOrder.json.data.user || adminOrder.json.data.userId;
+  assert.equal(orderUser.name, c.user.name);
+  assert.equal(orderUser.email, c.user.email);
+
+  const reuse = await h.api('/auth/register', {
+    method: 'POST',
+    body: { name: 'Reuse Email', email: c.user.email, password: 'Passw0rd!test' },
+  });
+  assert.equal(reuse.status, 409, reuse.text);
+
+  const restored = await h.api(`/admin/customers/${c.user.id}/restore`, { method: 'POST', token: admin.token });
+  assert.equal(restored.status, 200, restored.text);
+  assert.equal(restored.json.data.status, 'active');
+  const loginAgain = await h.api('/auth/login', {
+    method: 'POST',
+    body: { email: c.user.email, password: 'Passw0rd!test' },
+  });
+  assert.equal(loginAgain.status, 200, loginAgain.text);
+
+  const reader = await h.createAdmin({ permissions: [['customers', 'read']] });
+  const denied = await h.api(`/admin/customers/${c.user.id}/archive`, { method: 'POST', token: reader.token });
+  assert.equal(denied.status, 403, denied.text);
+
+  const noOrders = await h.createCustomer();
+  const archivedEmpty = await h.api(`/admin/customers/${noOrders.user.id}/archive`, {
+    method: 'POST',
+    token: admin.token,
+  });
+  assert.equal(archivedEmpty.status, 200, archivedEmpty.text);
+  const stillThere = await h.prisma.user.findUnique({ where: { id: noOrders.user.id } });
+  assert.ok(stillThere);
+  assert.equal(stillThere.status, 'archived');
+  assert.equal(stillThere.email, noOrders.user.email);
 });
 
 test('mass assignment: registration ignores role, isVip, isEmailVerified and status', async () => {

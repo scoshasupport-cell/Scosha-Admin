@@ -380,7 +380,7 @@ Auth: Admin JWT + module permissions.
 | Media | `/admin/media` | List, upload, replace, delete |
 | Inventory | `/admin/inventory` | List, set stock, adjust |
 | Orders | `/admin/orders` | List, status, refund, tracking |
-| Customers | `/admin/customers` | List, get, delete |
+| Customers | `/admin/customers` | List, get, archive, restore |
 | VIP | `/admin/vip` | VIP customers, broadcast |
 | Coupons | `/admin/coupons` | CRUD |
 | Reviews | `/admin/reviews` | Approve / reject / reply |

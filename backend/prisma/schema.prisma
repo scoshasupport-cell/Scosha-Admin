@@ -70,7 +70,7 @@ model User {
   otpExpiry           DateTime?
   resetPasswordToken  String?
   resetPasswordExpiry DateTime?
-  status              String    @default("active") // active | banned
+  status              String    @default("active") // active | banned | archived | deleted (legacy)
   lastLogin           DateTime?
   avatar              String?
   /// Preferred shopping gender for recommendations (women | men | unisex)

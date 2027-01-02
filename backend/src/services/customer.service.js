@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const { prisma } = require('../config/prisma');
 const { ApiError } = require('../utils/ApiError');
 const { USER_STATUS } = require('../constants/commerce');
@@ -39,8 +38,17 @@ function mapCustomer(user, extras = {}) {
 async function list(query = {}) {
   const { page, limit, skip } = getPagination(query);
   const orderBy = toPrismaOrderBy(getSort(query, '-createdAt'));
-  // Anonymized accounts stay out of the customer list unless explicitly requested.
-  const where = { status: query.status || { not: USER_STATUS.DELETED } };
+  // Default Active tab hides archived and legacy anonymized accounts.
+  const where = {};
+  if (query.status === USER_STATUS.ARCHIVED) {
+    where.status = USER_STATUS.ARCHIVED;
+  } else if (query.status === USER_STATUS.BANNED) {
+    where.status = USER_STATUS.BANNED;
+  } else if (query.status === USER_STATUS.DELETED) {
+    where.status = USER_STATUS.DELETED;
+  } else {
+    where.status = { notIn: [USER_STATUS.ARCHIVED, USER_STATUS.DELETED] };
+  }
   if (query.isVip === 'true' || query.isVip === true) where.isVip = true;
   if (query.isVip === 'false' || query.isVip === false) where.isVip = false;
   if (query.q) {
@@ -128,7 +136,7 @@ async function getById(id) {
   });
 }
 
-async function remove(id, adminId, req) {
+async function archive(id, adminId, req) {
   const userId = Number(id);
   if (!Number.isInteger(userId) || userId <= 0) {
     throw ApiError.badRequest('Invalid customer id');
@@ -139,67 +147,57 @@ async function remove(id, adminId, req) {
     select: USER_SAFE_SELECT,
   });
   if (!user) throw ApiError.notFound('Customer not found');
+  if (user.status === USER_STATUS.DELETED) {
+    throw ApiError.badRequest('This customer account was already removed and cannot be archived');
+  }
+  if (user.status === USER_STATUS.ARCHIVED) {
+    return { id: userId, _id: userId, status: USER_STATUS.ARCHIVED, mode: 'archived' };
+  }
 
-  const mode = await prisma.$transaction(async (tx) => {
-    const orderCount = await tx.order.count({ where: { userId } });
-
-    // Cart, wishlist, addresses and activity are personal data with no financial meaning.
-    const carts = await tx.cart.findMany({ where: { userId }, select: { id: true } });
-    if (carts.length) {
-      const cartIds = carts.map((c) => c.id);
-      await tx.cartItem.deleteMany({ where: { cartId: { in: cartIds } } });
-      await tx.cart.deleteMany({ where: { id: { in: cartIds } } });
-    }
-    const wishlists = await tx.wishlist.findMany({ where: { userId }, select: { id: true } });
-    if (wishlists.length) {
-      const wishlistIds = wishlists.map((w) => w.id);
-      await tx.wishlistItem.deleteMany({ where: { wishlistId: { in: wishlistIds } } });
-      await tx.wishlist.deleteMany({ where: { id: { in: wishlistIds } } });
-    }
-    await tx.address.deleteMany({ where: { userId } });
-    await tx.activityLog.deleteMany({ where: { userId } });
-
-    if (orderCount === 0) {
-      await tx.review.deleteMany({ where: { userId } });
-      await tx.user.delete({ where: { id: userId } });
-      return 'deleted';
-    }
-
-    // Orders are financial records (revenue, stock movements, invoices). They are never
-    // deleted; the account is anonymized instead so reports stay truthful.
-    await tx.review.deleteMany({ where: { userId } });
-    await tx.user.update({
-      where: { id: userId },
-      data: {
-        name: `Deleted customer #${userId}`,
-        email: null,
-        phone: null,
-        googleId: null,
-        avatar: null,
-        passwordHash: `deleted:${crypto.randomUUID()}`,
-        refreshTokenHash: null,
-        tokenVersion: { increment: 1 },
-        otpCode: null,
-        otpExpiry: null,
-        resetPasswordToken: null,
-        resetPasswordExpiry: null,
-        gender: null,
-        preferredSize: null,
-        status: USER_STATUS.DELETED,
-        isVip: false,
-        vipPendingDiscountPercent: 0,
-        freeDeliveryCredits: 0,
-      },
-    });
-    await tx.order.updateMany({
-      where: { userId },
-      data: { shipEmail: null },
-    });
-    return 'anonymized';
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      status: USER_STATUS.ARCHIVED,
+      refreshTokenHash: null,
+      tokenVersion: { increment: 1 },
+      otpCode: null,
+      otpExpiry: null,
+      resetPasswordToken: null,
+      resetPasswordExpiry: null,
+    },
+    select: USER_SAFE_SELECT,
   });
 
-  await logAdminAction(adminId, 'delete', 'Customer', userId, user, { mode }, req);
-  return { id: userId, _id: userId, mode };
+  await logAdminAction(adminId, 'archive', 'Customer', userId, user, updated, req);
+  return { ...mapCustomer(updated), mode: 'archived' };
 }
 
-module.exports = { list, getById, remove };
+async function restore(id, adminId, req) {
+  const userId = Number(id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw ApiError.badRequest('Invalid customer id');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: USER_SAFE_SELECT,
+  });
+  if (!user) throw ApiError.notFound('Customer not found');
+  if (user.status === USER_STATUS.DELETED) {
+    throw ApiError.badRequest('This customer account was anonymized and cannot be restored');
+  }
+  if (user.status !== USER_STATUS.ARCHIVED) {
+    throw ApiError.badRequest('Only archived customers can be restored');
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { status: USER_STATUS.ACTIVE },
+    select: USER_SAFE_SELECT,
+  });
+
+  await logAdminAction(adminId, 'restore', 'Customer', userId, user, updated, req);
+  return { ...mapCustomer(updated), mode: 'restored' };
+}
+
+module.exports = { list, getById, archive, restore, remove: archive };

@@ -73,8 +73,15 @@ const getCustomer = asyncHandler(async (req, res) => {
 });
 
 const deleteCustomer = asyncHandler(async (req, res) => {
-  const result = await customerService.remove(req.params.id, req.admin.id, req);
-  return ApiResponse.success(res, result, 'Customer deleted');
+  const result = await customerService.archive(req.params.id, req.admin.id, req);
+  return ApiResponse.success(res, result, 'Customer archived');
+});
+
+const archiveCustomer = deleteCustomer;
+
+const restoreCustomer = asyncHandler(async (req, res) => {
+  const result = await customerService.restore(req.params.id, req.admin.id, req);
+  return ApiResponse.success(res, result, 'Customer restored');
 });
 
 // Logs
@@ -174,6 +181,8 @@ module.exports = {
   listVipCustomers,
   getCustomer,
   deleteCustomer,
+  archiveCustomer,
+  restoreCustomer,
   listAuditLogs,
   listActivityLogs,
   listNotifications,
