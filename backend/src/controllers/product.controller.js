@@ -71,6 +71,14 @@ const remove = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, product, 'Product archived');
 });
 
+const removeAll = asyncHandler(async (req, res) => {
+  const result = await productService.removeAll({
+    adminId: req.admin?.id,
+    req,
+  });
+  return ApiResponse.success(res, result, 'All products archived');
+});
+
 module.exports = {
   listPublic,
   listAdmin,
@@ -83,4 +91,5 @@ module.exports = {
   setRelated,
   updateSeo,
   remove,
+  removeAll,
 };

@@ -500,10 +500,7 @@ async function updateSeo(id, seo) {
   return productRepository.updateById(id, data);
 }
 
-async function remove(id) {
-  const product = await productRepository.findById(id, { populate: false });
-  if (!product) throw ApiError.notFound('Product not found');
-  const archived = await productRepository.updateById(id, { status: 'archived' });
+function scheduleArchiveSideEffects(id) {
   try {
     const { scheduleMarkPending } = require('./meta/metaSync.service');
     scheduleMarkPending(id, 'product_archived');
@@ -516,7 +513,57 @@ async function remove(id) {
   } catch {
     /* non-blocking */
   }
+}
+
+async function remove(id) {
+  const product = await productRepository.findById(id, { populate: false });
+  if (!product) throw ApiError.notFound('Product not found');
+  const archived = await productRepository.updateById(id, { status: 'archived' });
+  scheduleArchiveSideEffects(id);
   return archived;
+}
+
+const DELETE_ALL_BATCH_SIZE = 200;
+
+/**
+ * Archive every product that is not already archived.
+ * Matches single-product delete: status becomes archived, rows stay in place so
+ * order items keep their product/variant foreign keys and snapshot fields.
+ */
+async function removeAll({ adminId, req } = {}) {
+  const { logAdminAction } = require('../utils/audit');
+  const products = await prisma.product.findMany({
+    where: { status: { not: 'archived' } },
+    select: { id: true, status: true },
+  });
+  const ids = products.map((product) => product.id);
+
+  if (ids.length) {
+    await prisma.$transaction(async (tx) => {
+      for (let i = 0; i < ids.length; i += DELETE_ALL_BATCH_SIZE) {
+        const chunk = ids.slice(i, i + DELETE_ALL_BATCH_SIZE);
+        await tx.product.updateMany({
+          where: { id: { in: chunk } },
+          data: { status: 'archived' },
+        });
+      }
+    });
+    for (const id of ids) {
+      scheduleArchiveSideEffects(id);
+    }
+  }
+
+  await logAdminAction(
+    adminId,
+    'delete_all',
+    'Product',
+    null,
+    { count: ids.length, productIds: ids },
+    { status: 'archived', deleted: ids.length },
+    req
+  );
+
+  return { deleted: ids.length };
 }
 
 module.exports = {
@@ -530,6 +577,7 @@ module.exports = {
   setRelated,
   updateSeo,
   remove,
+  removeAll,
   ensureUniqueSlug,
   buildProductFilter,
 };

@@ -91,6 +91,10 @@ const relatedQuery = z.object({
   limit: z.coerce.number().int().positive().max(48).optional(),
 });
 
+const deleteAllProductsSchema = z.object({
+  confirm: z.literal('DELETE ALL'),
+});
+
 module.exports = {
   createProductSchema,
   updateProductSchema,
@@ -100,6 +104,7 @@ module.exports = {
   productQuery,
   relatedParams,
   relatedQuery,
+  deleteAllProductsSchema,
   idParams,
   slugParams,
 };
