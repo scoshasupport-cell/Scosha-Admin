@@ -22,4 +22,12 @@ describe('otp utils', () => {
     assert.equal(verifyStoredOtp('654321', '654321'), true);
     assert.equal(verifyStoredOtp('654321', '000000'), false);
   });
+
+  it('rejects missing, truncated, or mismatched stored OTP values', () => {
+    assert.equal(verifyStoredOtp('', '123456'), false);
+    assert.equal(verifyStoredOtp(null, '123456'), false);
+    assert.equal(verifyStoredOtp(hashOtp('123456'), null), false);
+    assert.equal(verifyStoredOtp(hashOtp('123456').slice(0, 32), '123456'), false);
+    assert.equal(verifyStoredOtp(hashOtp('123456'), '123456'), true);
+  });
 });

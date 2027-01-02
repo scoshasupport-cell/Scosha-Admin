@@ -264,7 +264,7 @@ async function verifyEmail({ email, otp }) {
   });
   if (!user) throw ApiError.notFound('User not found');
   if (user.isEmailVerified) {
-    return issueCustomerTokens(user);
+    throw ApiError.conflict('Email already verified. Please sign in.', 'EMAIL_ALREADY_VERIFIED');
   }
   if (!user.otpCode || !user.otpExpiry || user.otpExpiry < new Date()) {
     throw ApiError.badRequest('OTP expired. Please request a new one.');
@@ -313,7 +313,7 @@ async function verifyPhone({ phone, otp }) {
   });
   if (!user) throw ApiError.notFound('User not found');
   if (user.isPhoneVerified) {
-    return issueCustomerTokens(user);
+    throw ApiError.conflict('Phone already verified. Please sign in.', 'PHONE_ALREADY_VERIFIED');
   }
   if (!user.otpCode || !user.otpExpiry || user.otpExpiry < new Date()) {
     throw ApiError.badRequest('OTP expired. Please request a new one.');
