@@ -161,6 +161,20 @@ export interface Order {
   updatedAt?: string;
   timeline?: { status: string; note?: string; at?: string }[];
   statusHistory?: { status: string; note?: string; at?: string }[];
+  returns?: OrderReturn[];
+  partiallyReturned?: boolean;
+  returnedRefundTotal?: number;
+}
+
+export interface OrderReturn {
+  id?: string | number;
+  _id?: string;
+  reason?: string | null;
+  refundAmount?: number;
+  createdAt?: string;
+  admin?: { id?: number; name?: string; email?: string } | null;
+  items?: { id?: number; orderItemId?: number; quantity: number; unitPrice?: number }[];
+  order?: { id?: number; orderNumber?: string; status?: string };
 }
 
 export type OrderStatus =
@@ -170,7 +184,8 @@ export type OrderStatus =
   | 'shipped'
   | 'delivered'
   | 'cancelled'
-  | 'refunded';
+  | 'refunded'
+  | 'returned';
 
 export interface OrderItem {
   _id?: string;
@@ -222,6 +237,7 @@ export interface Customer {
   vipCongratsSeen?: boolean;
   vipEarlyAccess?: boolean;
   recentOrders?: Order[];
+  returns?: OrderReturn[];
 }
 
 export interface Coupon {

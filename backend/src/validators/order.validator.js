@@ -11,6 +11,7 @@ const orderStatus = z.enum([
   'delivered',
   'cancelled',
   'refunded',
+  'returned',
 ]);
 
 const checkoutBody = z.object({
@@ -33,6 +34,19 @@ const refundBody = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
+const returnBody = z.object({
+  reason: z.string().trim().max(500).optional().nullable(),
+  refundAmount: z.coerce.number().nonnegative().optional().nullable(),
+  items: z
+    .array(
+      z.object({
+        orderItemId: objectId,
+        quantity: z.coerce.number().int().positive(),
+      })
+    )
+    .optional(),
+});
+
 const trackingBody = z.object({
   trackingNumber: z.string().trim().min(1).max(120),
 });
@@ -43,6 +57,7 @@ const listOrdersQuery = z
     limit: z.coerce.number().int().positive().max(100).optional(),
     sort: z.string().optional(),
     status: orderStatus.optional(),
+    returns: z.union([z.boolean(), z.enum(['true', 'false', '1', '0'])]).optional(),
     q: z.string().optional(),
     userId: objectId.optional(),
     dateFrom: z.coerce.date().optional(),
@@ -68,6 +83,7 @@ module.exports = {
   createOrderBody,
   updateStatusBody,
   refundBody,
+  returnBody,
   trackingBody,
   listOrdersQuery,
   myOrdersQuery,

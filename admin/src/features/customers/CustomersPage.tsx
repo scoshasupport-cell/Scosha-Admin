@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { Archive, Eye, RotateCcw } from 'lucide-react';
+import { Archive, Eye, RotateCcw, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { formatCurrency, formatDate, getErrorMessage } from '@/lib/utils';
@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { DataTable } from '@/components/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { PermanentDeleteDialog } from '@/components/PermanentDeleteDialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
@@ -30,6 +31,7 @@ export function CustomersPage() {
   const [tab, setTab] = useState<CustomerTab>('active');
   const [archiveId, setArchiveId] = useState<string | null>(null);
   const [restoreId, setRestoreId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
   const debounced = useDebounce(q);
 
   const { data, isLoading } = useQuery({
@@ -47,6 +49,17 @@ export function CustomersPage() {
     onSuccess: () => {
       toast.success('Customer archived');
       setArchiveId(null);
+      qc.invalidateQueries({ queryKey: ['customers'] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const permanentDelete = useMutation({
+    mutationFn: async ({ id, confirm }: { id: string; confirm: string }) =>
+      api.post(`/admin/customers/${id}/permanent-delete`, { confirm }),
+    onSuccess: () => {
+      toast.success('Customer permanently deleted');
+      setDeleteTarget(null);
       qc.invalidateQueries({ queryKey: ['customers'] });
     },
     onError: (e) => toast.error(getErrorMessage(e)),
@@ -108,6 +121,14 @@ export function CustomersPage() {
                   <Archive className="h-4 w-4 text-amber-600" />
                 </Button>
               )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setDeleteTarget(row.original)}
+                aria-label="Delete permanently"
+              >
+                <Trash2 className="h-4 w-4 text-red-500" />
+              </Button>
             </div>
           );
         },
@@ -180,6 +201,16 @@ export function CustomersPage() {
         loading={restore.isPending}
         onCancel={() => setRestoreId(null)}
         onConfirm={() => restoreId && restore.mutate(restoreId)}
+      />
+      <PermanentDeleteDialog
+        open={Boolean(deleteTarget)}
+        customerLabel={deleteTarget?.name || deleteTarget?.email || 'this customer'}
+        confirmHint={deleteTarget?.email || deleteTarget?.phone || 'DELETE'}
+        loading={permanentDelete.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={(confirm) =>
+          deleteTarget && permanentDelete.mutate({ id: customerId(deleteTarget), confirm })
+        }
       />
     </div>
   );

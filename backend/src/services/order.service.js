@@ -9,7 +9,7 @@ const { generateInvoicePdf, generatePackingSlipPdf } = require('../utils/invoice
 const logger = require('../utils/logger');
 const { parseId, toOrderBy, toNumber, mapOrder } = require('../utils/prismaHelpers');
 const money = require('../utils/money');
-const { canTransitionOrderStatus } = require('../constants/commerce');
+const { canTransitionOrderStatus, RETURNABLE_STATUSES } = require('../constants/commerce');
 const { claimStock, releaseStock, stockUnavailableError } = require('./inventory.service');
 const {
   grantVipRewardsForOrder,
@@ -41,14 +41,24 @@ const ORDER_LIST_INCLUDE = {
   },
 };
 
+const ORDER_RETURN_INCLUDE = {
+  items: true,
+  admin: { select: { id: true, name: true, email: true } },
+};
+
 const ORDER_ADMIN_LIST_INCLUDE = {
   ...ORDER_LIST_INCLUDE,
   user: { select: { id: true, name: true, email: true, phone: true } },
+  returns: { select: { id: true, refundAmount: true, createdAt: true } },
 };
 
 const ORDER_ADMIN_INCLUDE = {
   ...ORDER_INCLUDE,
   user: { select: { id: true, name: true, email: true, phone: true } },
+  returns: {
+    include: ORDER_RETURN_INCLUDE,
+    orderBy: { createdAt: 'desc' },
+  },
 };
 
 const round2 = money.round2;
@@ -853,18 +863,28 @@ async function listOrders(query = {}) {
   const sort = getSort(query, '-createdAt');
   const filter = {};
 
-  if (query.status) filter.status = query.status;
+  if (query.returns === 'true' || query.returns === true || query.returns === '1') {
+    filter.OR = [{ status: 'returned' }, { returns: { some: {} } }];
+  } else if (query.status) {
+    filter.status = query.status;
+  }
   if (query.userId) filter.userId = parseId(query.userId);
 
   if (query.q) {
     const q = String(query.q).trim();
-    filter.OR = [
+    const search = [
       { orderNumber: { contains: q } },
       { shipEmail: { contains: q } },
       { shipPhone: { contains: q } },
       { shipName: { contains: q } },
       { trackingNumber: { contains: q } },
     ];
+    if (filter.OR) {
+      filter.AND = [{ OR: filter.OR }, { OR: search }];
+      delete filter.OR;
+    } else {
+      filter.OR = search;
+    }
   }
 
   if (query.dateFrom || query.dateTo) {
@@ -922,7 +942,7 @@ async function updateStatus(orderId, { status, note }, adminId) {
       throw ApiError.notFound('Order not found', 'ORDER_NOT_FOUND');
     }
 
-    if (order.status === 'cancelled' || order.status === 'refunded') {
+    if (order.status === 'cancelled' || order.status === 'refunded' || order.status === 'returned') {
       throw ApiError.badRequest(
         `Cannot update a ${order.status} order`,
         null,
@@ -939,9 +959,11 @@ async function updateStatus(orderId, { status, note }, adminId) {
     }
 
     if (shouldRestoreStock) {
+      const returnedQty = await returnedQuantityByItem(tx, order.id);
       for (const item of order.items) {
         if (item.variantId) {
-          await releaseStock(tx, item.variantId, item.quantity);
+          const remaining = Math.max(0, item.quantity - (returnedQty.get(item.id) || 0));
+          if (remaining > 0) await releaseStock(tx, item.variantId, remaining);
         }
       }
       if (order.couponCode) {
@@ -1006,9 +1028,11 @@ async function refundOrder(orderId, { note } = {}, adminId) {
       );
     }
 
+    const returnedQty = await returnedQuantityByItem(tx, order.id);
     for (const item of order.items) {
       if (item.variantId) {
-        await releaseStock(tx, item.variantId, item.quantity);
+        const remaining = Math.max(0, item.quantity - (returnedQty.get(item.id) || 0));
+        if (remaining > 0) await releaseStock(tx, item.variantId, remaining);
       }
     }
 
@@ -1041,6 +1065,142 @@ async function refundOrder(orderId, { note } = {}, adminId) {
   });
 
   return mapOrder(refunded);
+}
+
+async function returnedQuantityByItem(tx, orderId) {
+  const rows = await tx.orderReturnItem.findMany({
+    where: { orderReturn: { orderId } },
+    select: { orderItemId: true, quantity: true },
+  });
+  const map = new Map();
+  for (const row of rows) {
+    map.set(row.orderItemId, (map.get(row.orderItemId) || 0) + row.quantity);
+  }
+  return map;
+}
+
+function remainingReturnable(order, returnedQty) {
+  return (order.items || []).map((item) => ({
+    ...item,
+    returnedQuantity: returnedQty.get(item.id) || 0,
+    remainingQuantity: Math.max(0, item.quantity - (returnedQty.get(item.id) || 0)),
+  }));
+}
+
+async function createReturn(orderId, payload = {}, adminId) {
+  const byAdminId = parseId(adminId);
+  const created = await prisma.$transaction(async (tx) => {
+    const id = parseId(orderId);
+    if (!id) throw ApiError.notFound('Order not found', 'ORDER_NOT_FOUND');
+    await lockOrderRow(tx, id);
+
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: { items: true },
+    });
+    if (!order) throw ApiError.notFound('Order not found', 'ORDER_NOT_FOUND');
+    if (!RETURNABLE_STATUSES.includes(order.status)) {
+      throw ApiError.badRequest(
+        `Returns are only allowed for shipped or delivered orders (currently ${order.status})`,
+        null,
+        'INVALID_STATUS_TRANSITION'
+      );
+    }
+
+    const alreadyReturned = await returnedQuantityByItem(tx, order.id);
+    const requested = Array.isArray(payload.items) ? payload.items : [];
+    const lines = [];
+
+    if (!requested.length) {
+      for (const item of order.items) {
+        const remaining = Math.max(0, item.quantity - (alreadyReturned.get(item.id) || 0));
+        if (remaining > 0) lines.push({ item, quantity: remaining });
+      }
+    } else {
+      for (const row of requested) {
+        const itemId = parseId(row.orderItemId || row.id);
+        const qty = Math.trunc(Number(row.quantity) || 0);
+        const item = order.items.find((entry) => entry.id === itemId);
+        if (!item) throw ApiError.badRequest('Return item does not belong to this order');
+        if (qty < 1) throw ApiError.badRequest('Return quantity must be at least 1');
+        const remaining = Math.max(0, item.quantity - (alreadyReturned.get(item.id) || 0));
+        if (qty > remaining) {
+          throw ApiError.badRequest(`Only ${remaining} unit(s) of ${item.name} can still be returned`);
+        }
+        lines.push({ item, quantity: qty });
+      }
+    }
+
+    if (!lines.length) {
+      throw ApiError.badRequest('Every item on this order has already been returned');
+    }
+
+    const computedRefund = money.round2(
+      lines.reduce((sum, line) => sum + money.lineTotal(line.item.unitPrice, line.quantity), 0)
+    );
+    const refundAmount =
+      payload.refundAmount == null || payload.refundAmount === ''
+        ? computedRefund
+        : money.round2(payload.refundAmount);
+    if (refundAmount < 0) throw ApiError.badRequest('Refund amount cannot be negative');
+
+    const orderReturn = await tx.orderReturn.create({
+      data: {
+        orderId: order.id,
+        adminId: byAdminId || null,
+        reason: payload.reason ? String(payload.reason).slice(0, 500) : null,
+        refundAmount,
+        items: {
+          create: lines.map((line) => ({
+            orderItemId: line.item.id,
+            quantity: line.quantity,
+            unitPrice: line.item.unitPrice,
+          })),
+        },
+      },
+    });
+
+    for (const line of lines) {
+      if (line.item.variantId) {
+        await releaseStock(tx, line.item.variantId, line.quantity, {
+          orderId: order.id,
+          reason: 'return',
+        });
+      }
+    }
+
+    const afterReturned = await returnedQuantityByItem(tx, order.id);
+    const fullyReturned = order.items.every(
+      (item) => (afterReturned.get(item.id) || 0) >= item.quantity
+    );
+    const nextStatus = fullyReturned ? 'returned' : order.status;
+
+    if (fullyReturned) {
+      await tx.order.update({
+        where: { id: order.id },
+        data: { status: 'returned' },
+      });
+    }
+
+    await tx.orderTimeline.create({
+      data: {
+        orderId: order.id,
+        status: nextStatus,
+        note: fullyReturned
+          ? `Full return recorded; stock restored${payload.reason ? ` (${payload.reason})` : ''}`
+          : `Partial return recorded; stock restored${payload.reason ? ` (${payload.reason})` : ''}`,
+        at: new Date(),
+        byAdminId: byAdminId || null,
+      },
+    });
+
+    return tx.order.findUnique({
+      where: { id: order.id },
+      include: ORDER_ADMIN_INCLUDE,
+    });
+  });
+
+  return mapOrder(created);
 }
 
 async function setTracking(orderId, trackingNumber, adminId) {
@@ -1107,6 +1267,7 @@ module.exports = {
   getOrder,
   updateStatus,
   refundOrder,
+  createReturn,
   setTracking,
   getPackingSlipPdf,
   computeShipping,

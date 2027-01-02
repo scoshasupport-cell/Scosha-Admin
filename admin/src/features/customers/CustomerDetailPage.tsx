@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, RotateCcw } from 'lucide-react';
+import { Archive, RotateCcw, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { formatCurrency, formatDate, getErrorMessage } from '@/lib/utils';
@@ -9,6 +9,7 @@ import type { ApiResponse, Customer } from '@/types';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { PermanentDeleteDialog } from '@/components/PermanentDeleteDialog';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -19,6 +20,7 @@ export function CustomerDetailPage() {
   const qc = useQueryClient();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['customer', id],
@@ -32,6 +34,16 @@ export function CustomerDetailPage() {
       toast.success('Customer archived');
       qc.invalidateQueries({ queryKey: ['customers'] });
       qc.invalidateQueries({ queryKey: ['customer', id] });
+      navigate('/customers');
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const permanentDelete = useMutation({
+    mutationFn: async (confirm: string) => api.post(`/admin/customers/${id}/permanent-delete`, { confirm }),
+    onSuccess: () => {
+      toast.success('Customer permanently deleted');
+      qc.invalidateQueries({ queryKey: ['customers'] });
       navigate('/customers');
     },
     onError: (e) => toast.error(getErrorMessage(e)),
@@ -98,6 +110,10 @@ export function CustomerDetailPage() {
                 Archive customer
               </Button>
             )}
+            <Button variant="danger" onClick={() => setDeleteOpen(true)}>
+              <Trash2 className="h-4 w-4" />
+              Delete permanently
+            </Button>
           </div>
         }
       />
@@ -151,6 +167,24 @@ export function CustomerDetailPage() {
             </CardContent>
           </Card>
         )}
+        {(customer.returns || []).length > 0 && (
+          <Card className="md:col-span-2">
+            <CardHeader>
+              <CardTitle>Returns</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {customer.returns?.map((row) => (
+                <div key={String(row._id || row.id)} className="flex justify-between border-b border-gray-50 py-2 last:border-0">
+                  <span>
+                    {row.order?.orderNumber || 'Order'} · {formatDate(row.createdAt)}
+                    {row.reason ? ` · ${row.reason}` : ''}
+                  </span>
+                  <span className="font-medium">{formatCurrency(row.refundAmount)}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
         {(customer.recentOrders || []).length > 0 && (
           <Card className="md:col-span-2">
             <CardHeader>
@@ -187,6 +221,14 @@ export function CustomerDetailPage() {
         loading={restore.isPending}
         onCancel={() => setRestoreOpen(false)}
         onConfirm={() => restore.mutate()}
+      />
+      <PermanentDeleteDialog
+        open={deleteOpen}
+        customerLabel={customer.name || customer.email}
+        confirmHint={customer.email || customer.phone || 'DELETE'}
+        loading={permanentDelete.isPending}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={(confirm) => permanentDelete.mutate(confirm)}
       />
     </div>
   );

@@ -130,10 +130,11 @@ Keep it as-is until the catalog passes roughly **5 000 products** or search p95 
 
 ## Deletion and integrity
 
-- `Order.userId → User` has no `ON DELETE` rule: an order can never be orphaned or cascaded away by deleting a user. Admin "Archive customer" sets `status = archived`, revokes sessions, and keeps the profile, orders, addresses, reviews, cart, and wishlist. Restore sets the account back to `active`. Email and phone stay reserved so the same person can be restored. Legacy `status = deleted` rows from the old anonymize/hard-delete flow stay hidden and unrestorable. Revenue and stock-movement history stay intact.
+- `Order.userId → User` has no `ON DELETE` rule: an order can never be orphaned or cascaded away by deleting a user. Admin "Archive customer" sets `status = archived`, revokes sessions, and keeps the profile, orders, addresses, reviews, cart, and wishlist. Restore sets the account back to `active`. Email and phone stay reserved so the same person can be restored. Super Admin "Delete permanently" anonymizes the account (`status = deleted`, PII wiped, email/phone freed), removes addresses/cart/wishlist, scrubs order shipping PII, and keeps orders plus reviews under the name Deleted customer. Revenue and stock-movement history stay intact.
+- Order returns live in `order_returns` / `order_return_items`. A full return sets `orders.status = returned`. A partial return keeps the current status. Returned quantities are restored with the same `releaseStock` path used by cancel/refund. Dashboard and sales revenue subtract partial-return refunds from still-paid orders; fully returned orders drop out of paid statuses.
 - `OrderItem.productId / variantId` are `ON DELETE SET NULL`: deleting a product keeps the order line with its snapshot (name, SKU, price).
 - `CartItem`, `WishlistItem`, `StockMovement` cascade from their parent; they carry no financial meaning.
-- `Order.status` transitions are enforced in `constants/commerce.js`; terminal states (`cancelled`, `refunded`) cannot be left.
+- `Order.status` transitions are enforced in `constants/commerce.js`; terminal states (`cancelled`, `refunded`, `returned`) cannot be left.
 
 ## Test database
 

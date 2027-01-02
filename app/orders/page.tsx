@@ -7,6 +7,12 @@ import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import type { ApiOrder } from "@/lib/shop-api"
 
+function formatOrderStatus(status?: string) {
+  if (status === "returned") return "Returned"
+  if (status === "partially_returned") return "Partially returned"
+  return status || ""
+}
+
 export default function OrdersPage() {
   const router = useRouter()
   const { isAuthenticated, loading } = useAuth()
@@ -52,7 +58,7 @@ export default function OrdersPage() {
               >
                 <div>
                   <p className="font-semibold">{o.orderNumber}</p>
-                  <p className="text-xs text-muted">{o.status}</p>
+                  <p className="text-xs text-muted">{formatOrderStatus(o.status)}</p>
                 </div>
                 <p className="font-bold">${Number(o.total).toFixed(2)}</p>
               </Link>

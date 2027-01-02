@@ -23,6 +23,7 @@ const statuses: OrderStatus[] = [
   'delivered',
   'cancelled',
   'refunded',
+  'returned',
 ];
 
 export function OrdersPage() {
@@ -30,14 +31,21 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
+  const [tab, setTab] = useState<'all' | 'returns'>('all');
   const debounced = useDebounce(q);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['orders', page, debounced, status],
+    queryKey: ['orders', page, debounced, status, tab],
     queryFn: async () =>
       (
         await api.get<ApiResponse<Order[]>>('/admin/orders', {
-          params: { page, limit: 20, q: debounced || undefined, status: status || undefined },
+          params: {
+            page,
+            limit: 20,
+            q: debounced || undefined,
+            status: tab === 'all' ? status || undefined : undefined,
+            returns: tab === 'returns' ? 'true' : undefined,
+          },
         })
       ).data,
   });
@@ -65,7 +73,12 @@ export function OrdersPage() {
       },
       {
         header: 'Status',
-        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+        cell: ({ row }) => (
+          <div className="flex flex-wrap items-center gap-1">
+            <StatusBadge status={row.original.status} />
+            {row.original.partiallyReturned ? <StatusBadge status="partially_returned" /> : null}
+          </div>
+        ),
       },
       {
         header: 'Date',
@@ -88,7 +101,30 @@ export function OrdersPage() {
     <div>
       <PageHeader title="Orders" description="Fulfill and track customer orders" />
       <Card>
-        <div className="flex flex-col gap-3 border-b border-gray-100 p-4 sm:flex-row">
+        <div className="flex flex-col gap-3 border-b border-gray-100 p-4">
+          <div className="flex rounded-lg border border-gray-200 p-1 w-fit">
+            <button
+              type="button"
+              className={`rounded-md px-3 py-1.5 text-sm ${tab === 'all' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+              onClick={() => {
+                setTab('all');
+                setPage(1);
+              }}
+            >
+              All orders
+            </button>
+            <button
+              type="button"
+              className={`rounded-md px-3 py-1.5 text-sm ${tab === 'returns' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+              onClick={() => {
+                setTab('returns');
+                setPage(1);
+              }}
+            >
+              Returns
+            </button>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
           <Input
             placeholder="Search orders..."
             value={q}
@@ -97,6 +133,7 @@ export function OrdersPage() {
               setPage(1);
             }}
           />
+          {tab === 'all' && (
           <Select
             value={status}
             onChange={(e) => {
@@ -112,6 +149,8 @@ export function OrdersPage() {
               </option>
             ))}
           </Select>
+          )}
+          </div>
         </div>
         <DataTable
           columns={columns}
@@ -120,7 +159,7 @@ export function OrdersPage() {
           page={page}
           totalPages={data?.meta?.totalPages || data?.meta?.pages || 1}
           onPageChange={setPage}
-          emptyTitle="No orders found"
+          emptyTitle={tab === 'returns' ? 'No returns found' : 'No orders found'}
         />
       </Card>
     </div>

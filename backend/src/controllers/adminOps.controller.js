@@ -84,6 +84,16 @@ const restoreCustomer = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Customer restored');
 });
 
+const permanentDeleteCustomer = asyncHandler(async (req, res) => {
+  const result = await customerService.permanentDelete(
+    req.params.id,
+    req.body.confirm,
+    req.admin.id,
+    req
+  );
+  return ApiResponse.success(res, result, 'Customer permanently deleted');
+});
+
 // Logs
 const listAuditLogs = asyncHandler(async (req, res) => {
   const result = await logService.listAuditLogs(req.query);
@@ -183,6 +193,7 @@ module.exports = {
   deleteCustomer,
   archiveCustomer,
   restoreCustomer,
+  permanentDeleteCustomer,
   listAuditLogs,
   listActivityLogs,
   listNotifications,

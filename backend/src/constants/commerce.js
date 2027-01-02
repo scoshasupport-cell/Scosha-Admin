@@ -7,6 +7,7 @@ const ORDER_STATUS = Object.freeze({
   DELIVERED: 'delivered',
   CANCELLED: 'cancelled',
   REFUNDED: 'refunded',
+  RETURNED: 'returned',
 });
 
 /** Forward fulfillment only. Cancel before delivery. Refund only after the parcel has moved. */
@@ -18,7 +19,10 @@ const ORDER_TRANSITIONS = Object.freeze({
   delivered: ['refunded'],
   cancelled: [],
   refunded: [],
+  returned: [],
 });
+
+const RETURNABLE_STATUSES = Object.freeze(['shipped', 'delivered']);
 
 function canTransitionOrderStatus(from, to) {
   if (!from || !to || from === to) return false;
@@ -65,6 +69,7 @@ const CATALOG = Object.freeze({
 module.exports = {
   ORDER_STATUS,
   ORDER_TRANSITIONS,
+  RETURNABLE_STATUSES,
   canTransitionOrderStatus,
   PRODUCT_STATUS,
   PAYMENT_METHOD,

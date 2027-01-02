@@ -14,6 +14,8 @@ const statusMap: Record<string, { label: string; tone: 'success' | 'warning' | '
   delivered: { label: 'Delivered', tone: 'success' },
   cancelled: { label: 'Cancelled', tone: 'danger' },
   refunded: { label: 'Refunded', tone: 'danger' },
+  returned: { label: 'Returned', tone: 'warning' },
+  partially_returned: { label: 'Partially returned', tone: 'warning' },
   approved: { label: 'Approved', tone: 'success' },
   rejected: { label: 'Rejected', tone: 'danger' },
   banned: { label: 'Banned', tone: 'danger' },
