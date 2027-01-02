@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { WhatsAppAlertsCard } from './WhatsAppAlertsCard';
 
 type FormValues = StoreSettings;
 
@@ -100,6 +101,10 @@ export function SettingsPage() {
 
         <Button type="submit" loading={save.isPending}>Save settings</Button>
       </form>
+
+      <div className="mt-6">
+        <WhatsAppAlertsCard settings={settingsQ.data?.data} />
+      </div>
     </div>
   );
 }

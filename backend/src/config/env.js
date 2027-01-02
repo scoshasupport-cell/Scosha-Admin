@@ -156,6 +156,11 @@ const envSchema = z.object({
   TWILIO_ACCOUNT_SID: z.string().optional().default(''),
   TWILIO_AUTH_TOKEN: z.string().optional().default(''),
   TWILIO_FROM_NUMBER: z.string().optional().default(''),
+
+  /** Localhost WhatsApp notifier (Baileys). Optional: order alerts skip cleanly when unset. */
+  WHATSAPP_NOTIFIER_URL: z.string().optional().default('http://127.0.0.1:5055'),
+  WHATSAPP_NOTIFIER_SECRET: z.string().optional().default(''),
+  WHATSAPP_NOTIFIER_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
 });
 
 const parsed = envSchema.safeParse(process.env);

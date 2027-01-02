@@ -1,0 +1,20 @@
+{
+  "name": "scosha-whatsapp-notifier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Localhost WhatsApp notifier for SCOSHA new-order alerts (Baileys linked device)",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.4.0",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4"
+  }
+}

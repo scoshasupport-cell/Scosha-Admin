@@ -2,7 +2,7 @@
 const nextConfig = {
   // Nested admin/backend packages must stay out of the Next/Turbopack graph
   outputFileTracingExcludes: {
-    "*": ["./admin/**/*", "./backend/**/*", "./scripts/**/*"],
+    "*": ["./admin/**/*", "./backend/**/*", "./scripts/**/*", "./whatsapp-notifier/**/*"],
   },
   images: {
     // Local SVG icons are static files. Remote SVG is not required, and the

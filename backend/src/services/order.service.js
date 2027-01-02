@@ -19,6 +19,7 @@ const {
   VIP_ORDER_THRESHOLD,
 } = require('./vip.service');
 const { trackPurchaseAsync } = require('./meta/metaConversionsApi.service');
+const { notifyWhatsAppOfNewOrder } = require('./whatsapp.service');
 
 const ORDER_INCLUDE = {
   items: true,
@@ -728,6 +729,7 @@ async function createOrder({
   // notification must never undo or delay a placed order.
   sendOrderEmails(mapped, settings);
   notifyAdminOfNewOrder(order.id, txResult.orderNumber, txResult.total);
+  notifyWhatsAppOfNewOrder(mapped, settings);
   if (txResult?.vipReward?.granted) {
     notifyVipUnlocked(txResult.vipReward);
   }

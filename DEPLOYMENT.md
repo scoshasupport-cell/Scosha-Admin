@@ -31,6 +31,8 @@ Operational:
 
 Optional integrations (each is skipped cleanly when empty): `SMTP_*`/`EMAIL_ENABLED`, `CLOUDINARY_*`, `GOOGLE_CLIENT_ID`, `GEMINI_API_KEY`, `PERFECT_CORP_*`.
 
+WhatsApp order alerts use a separate localhost service. See [DEPLOY-WHATSAPP.md](./DEPLOY-WHATSAPP.md).
+
 ## 2. Database
 
 See `DATABASE.md`. Production uses `npx prisma migrate deploy`. An existing database created with `db push` is adopted only after a verified backup restore and a live schema diff. Resolve `20261008000000_init` only when `_prisma_migrations` is empty. `migrate deploy` then applies `20261009000000_token_version` if that row is missing. "No pending migrations" is expected after deploy, not immediately after the baseline resolve. Never run `db push --accept-data-loss` in production.
